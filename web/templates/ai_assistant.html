@@ -1,0 +1,87 @@
+<script src="/static/js/marked.min.js?v=1"></script>
+<script src="/static/js/lucide.min.js?v=1"></script>
+
+<!-- 全局 AI 选片助手：悬浮球 + 可切换底部抽屉/右侧边栏 -->
+<div class="ai-fab focusable" id="ai-fab" onclick="AIAssistant.toggle()" aria-label="AI 选片助手" title="AI 选片助手">
+  <span class="ai-fab-icon"><i data-lucide="sparkles"></i></span>
+  <span class="ai-fab-pulse"></span>
+</div>
+
+<div class="ai-panel" id="ai-panel" role="dialog" aria-modal="true" aria-labelledby="ai-title" data-position="right">
+  <div class="ai-header">
+    <div class="ai-header-left">
+      <span class="ai-title" id="ai-title"><i data-lucide="sparkles"></i> AI 选片助手</span>
+      <span class="ai-status" id="ai-status"></span>
+      <span class="ai-sync-status" id="ai-sync-status" title="聊天记录同步状态"></span>
+    </div>
+    <div class="ai-header-actions">
+      <button class="ai-action-btn focusable" id="ai-settings-btn" onclick="AIAssistant.toggleSettings(event)" title="AI 设置" aria-label="AI 设置"><i data-lucide="settings"></i></button>
+      <button class="ai-action-btn focusable" id="ai-position-toggle" onclick="AIAssistant.togglePosition(event)" title="切换位置" aria-label="切换位置">
+        <i data-lucide="panel-right" class="ai-pos-right-icon"></i>
+        <i data-lucide="panel-bottom" class="ai-pos-bottom-icon"></i>
+      </button>
+      <button class="ai-action-btn focusable" onclick="AIAssistant.clearHistory()" title="清空对话" aria-label="清空对话"><i data-lucide="trash-2"></i></button>
+      <button class="ai-action-btn ai-close focusable" onclick="AIAssistant.close()" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
+    </div>
+  </div>
+
+  <!-- AI 服务商设置面板 -->
+  <div class="ai-settings" id="ai-settings" aria-label="AI 服务商设置">
+    <div class="ai-settings-row">
+      <label for="ai-provider-select">服务商</label>
+      <select id="ai-provider-select" class="focusable" onchange="AIAssistant.onProviderChange(this)">
+        <option value="">加载中…</option>
+      </select>
+    </div>
+    <div class="ai-settings-row" id="ai-settings-api-key" style="display:none;">
+      <label for="ai-api-key">API Key</label>
+      <input type="password" id="ai-api-key" class="focusable" placeholder="留空则使用服务端配置">
+    </div>
+    <div class="ai-settings-row" id="ai-settings-base-url" style="display:none;">
+      <label for="ai-base-url">Base URL</label>
+      <input type="text" id="ai-base-url" class="focusable" placeholder="https://api.example.com/v1">
+    </div>
+    <div class="ai-settings-row" id="ai-settings-model" style="display:none;">
+      <label for="ai-model">模型</label>
+      <div class="ai-model-input-wrap">
+        <select id="ai-model" class="focusable" onchange="AIAssistant.onModelChange(this)">
+          <option value="">请选择模型</option>
+        </select>
+        <input type="text" id="ai-model-custom" class="focusable" placeholder="输入自定义模型名" style="display:none;">
+        <button type="button" class="ai-action-btn focusable" onclick="AIAssistant.loadModels()" title="刷新可用模型" aria-label="刷新可用模型"><i data-lucide="refresh-cw"></i></button>
+      </div>
+    </div>
+    <div class="ai-settings-row" id="ai-settings-admin-token">
+      <label for="ai-admin-token">Admin Token</label>
+      <input type="password" id="ai-admin-token" class="focusable" placeholder="如需补充片库，请填写管理员 Token">
+    </div>
+    <div class="ai-settings-row" id="ai-settings-tmdb-key">
+      <label for="ai-tmdb-key">TMDB API Key</label>
+      <input type="password" id="ai-tmdb-key" class="focusable" placeholder="用于联网补充片库，留空则使用服务端配置">
+    </div>
+    <div class="ai-settings-row" id="ai-settings-http-proxy">
+      <label for="ai-http-proxy">HTTP Proxy</label>
+      <input type="text" id="ai-http-proxy" class="focusable" placeholder="http://127.0.0.1:7897（访问 TMDB 需要）">
+    </div>
+    <div class="ai-settings-footer">
+      <button class="ai-settings-save focusable" onclick="AIAssistant.saveSettings()">保存设置</button>
+      <span class="ai-settings-status" id="ai-settings-status"></span>
+    </div>
+  </div>
+
+  <div class="ai-quick-actions" id="ai-quick-actions">
+    <button class="ai-chip focusable" onclick="AIAssistant.quick('今晚适合全家一起看的电影', '/api/recommend')"><i data-lucide="users"></i> 全家共赏</button>
+    <button class="ai-chip focusable" onclick="AIAssistant.quick('推荐几部治愈系电影', '/api/recommend')"><i data-lucide="leaf"></i> 治愈系</button>
+    <button class="ai-chip focusable" onclick="AIAssistant.quick('悬疑烧脑的高分电影', '/api/recommend')"><i data-lucide="brain"></i> 悬疑烧脑</button>
+    <button class="ai-chip focusable" onclick="AIAssistant.quick('经典爱情电影', '/api/recommend')"><i data-lucide="heart"></i> 经典爱情</button>
+    <button class="ai-chip focusable" onclick="AIAssistant.quick('根据我的收藏推荐', '/api/recommend')"><i data-lucide="star"></i> 基于收藏</button>
+    <button class="ai-chip focusable" onclick="AIAssistant.quick('生成观影简报', '/api/ai-briefing')"><i data-lucide="bar-chart-3"></i> 观影简报</button>
+  </div>
+
+  <div class="ai-messages" id="ai-messages"></div>
+
+  <div class="ai-input-row">
+    <input type="text" id="ai-input" class="focusable" placeholder="用大白话描述你想看的电影，例如：适合雨天看的治愈日本电影" autocomplete="off">
+    <button id="ai-send" class="focusable" onclick="AIAssistant.sendFromInput()"><i data-lucide="send"></i> 发送</button>
+  </div>
+</div>

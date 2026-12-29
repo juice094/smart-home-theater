@@ -1,0 +1,49 @@
+<header class="site-header" id="site-header">
+  <a href="/" class="site-brand">
+    <span class="site-logo">🎬</span>
+    <span class="site-name">智能家庭影院</span>
+  </a>
+
+  <nav class="site-nav" id="site-nav">
+    <a href="/" class="nav-item {% if active == 'home' %}active{% endif %}">
+      <span class="nav-icon">⌂</span><span class="nav-label">首页</span>
+    </a>
+    <a href="/browse" class="nav-item {% if active == 'browse' %}active{% endif %}">
+      <span class="nav-icon">⊞</span><span class="nav-label">片库</span>
+    </a>
+    <a href="/watchlist" class="nav-item {% if active == 'watchlist' %}active{% endif %}">
+      <span class="nav-icon">♥</span><span class="nav-label">收藏</span>
+      <span class="nav-badge" id="nav-wl-count">0</span>
+    </a>
+    <a href="/tv" class="nav-item {% if active == 'tv' %}active{% endif %}">
+      <span class="nav-icon">⛶</span><span class="nav-label">大屏</span>
+    </a>
+  </nav>
+
+  <div class="site-tools">
+    <form class="header-search" onsubmit="return globalSearch(this)">
+      <input type="text" name="q" placeholder="搜索电影..." autocomplete="off" class="focusable">
+      <button type="submit" class="focusable" aria-label="搜索">⌕</button>
+    </form>
+    <span class="header-clock focusable" id="header-clock" title="当前时间">--:--</span>
+    <a href="/dashboard" class="header-tool-btn focusable {% if active == 'dashboard' %}active{% endif %}" title="数据探索" aria-label="数据探索">✧</a>
+    <button class="header-tool-btn focusable" id="header-settings-btn" title="设置" aria-label="设置" onclick="toggleSettingsMenu()">⚙</button>
+    <button class="site-more focusable {% if active == 'compare' %}active{% endif %}" id="site-more-btn" aria-label="更多" onclick="toggleMoreMenu()">☰</button>
+  </div>
+
+  <div class="site-more-menu" id="site-more-menu">
+    <a href="/compare" class="focusable">⚖️ 电影对比</a>
+  </div>
+
+  <div class="site-settings-menu" id="site-settings-menu">
+    <label class="settings-item focusable">
+      <span>🛡️ 家庭模式</span>
+      <input type="checkbox" id="header-family-mode" onchange="toggleFamilyModeGlobal(this)">
+    </label>
+    <a href="/tv" class="focusable">⛶ 大屏模式</a>
+    <a href="/tv" class="focusable" onclick="if(typeof openTvSettings==='function'){openTvSettings();return false;}">⚙ 播放源设置</a>
+    <button class="focusable" style="width:100%;text-align:left;background:none;border:none;color:inherit;font:inherit;padding:0;" onclick="clearAllCaches()">🔄 刷新缓存</button>
+  </div>
+</header>
+
+{% include 'ai_assistant.html' %}

@@ -1,0 +1,66 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+venv/
+.env/
+.venv/
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# Logs
+*.log
+
+# Databases / caches
+*.db
+*.sqlite
+*.sqlite3
+*.pkl
+
+# Generated data / cache
+web/data/cache/
+web/data/*.db
+web/data/*.pkl
+web/data/tvbox_config.json
+data/cache/
+data/external/cookies/*.pkl
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project-specific scratch / runtime artifacts
+archive/
+tmp/*
+!tmp/.gitkeep
+logs/*.log
+crawler_output.log
+dashboard.log
+douban.txt
+weibo.txt
+data/tempCodeRunnerFile.py
+scripts/archive/
+
+# Generated outputs
+output/
+
+# Backups
+data/**/backup/
+web/data/backup/
+
+# Evaluation / development artifacts
+scripts/evaluation/*.log
+scripts/development/*.log
+
+# Screenshot response samples
+docs/screenshots/*.json

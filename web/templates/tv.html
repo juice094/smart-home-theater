@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能家庭影院 · 大屏模式</title>
+<link rel="preconnect" href="https://img1.doubanio.com">
+<link rel="preconnect" href="https://img2.doubanio.com">
+<link rel="preconnect" href="https://img3.doubanio.com">
+<link rel="preconnect" href="https://img9.doubanio.com">
+<link rel="stylesheet" href="/static/css/style.css?v=10">
+<link rel="stylesheet" href="/static/css/cinema.css?v=10">
+<link rel="stylesheet" href="/static/css/tv.css?v=10">
+</head>
+<body class="tv-mode">
+
+{% set active = 'tv' %}
+{% include 'header.html' %}
+
+<main class="tv-main">
+
+  <!-- 焦点影片（大屏沉浸头图） -->
+  <section class="tv-hero" id="tv-hero" aria-label="焦点影片" style="display:none;">
+    <div class="tv-hero-backdrop" id="tv-hero-backdrop"></div>
+    <div class="tv-hero-vignette"></div>
+    <div class="tv-hero-content">
+      <div class="tv-hero-meta" id="tv-hero-meta"></div>
+      <h1 class="tv-hero-title" id="tv-hero-title"></h1>
+      <p class="tv-hero-summary" id="tv-hero-summary"></p>
+      <div class="tv-hero-actions">
+        <button class="tv-btn tv-btn-primary focusable" tabindex="0" onclick="playCurrentPick()">
+          ▶ 立即播放
+        </button>
+        <a class="tv-btn tv-btn-secondary focusable" tabindex="0" id="tv-hero-detail" href="/browse">
+          📊 查看详情
+        </a>
+        <button class="tv-btn tv-btn-secondary focusable" tabindex="0" onclick="loadTonightPicks()">
+          🎲 换一换
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 分类快捷入口 -->
+  <section class="tv-categories" id="tv-categories" aria-label="分类入口">
+    <button class="tv-chip focusable active" data-genre="">全部</button>
+    <button class="tv-chip focusable" data-genre="剧情">剧情</button>
+    <button class="tv-chip focusable" data-genre="喜剧">喜剧</button>
+    <button class="tv-chip focusable" data-genre="动作">动作</button>
+    <button class="tv-chip focusable" data-genre="科幻">科幻</button>
+    <button class="tv-chip focusable" data-genre="爱情">爱情</button>
+    <button class="tv-chip focusable" data-genre="悬疑">悬疑</button>
+    <button class="tv-chip focusable" data-genre="动画">动画</button>
+    <button class="tv-chip focusable" data-genre="犯罪">犯罪</button>
+    <button class="tv-chip focusable" data-genre="惊悚">惊悚</button>
+  </section>
+
+  <!-- 今晚推荐 -->
+  <section class="cinema-row tv-row" id="tv-pick-section">
+    <div class="tv-row-header">
+      <h2 class="tv-row-title">🎲 今晚推荐</h2>
+      <div class="tv-row-actions">
+        <button class="tv-btn tv-btn-secondary focusable" tabindex="0" onclick="loadTonightPicks()">🎲 换一批</button>
+      </div>
+    </div>
+    <div class="cinema-scroll-wrap">
+      <button class="cinema-scroll-arrow left focusable" tabindex="0" aria-label="向左滚动" onclick="scrollTvRow('tv-pick-row', -1)">‹</button>
+      <div class="cinema-scroll tv-scroll-row" id="tv-pick-row"></div>
+      <button class="cinema-scroll-arrow right focusable" tabindex="0" aria-label="向右滚动" onclick="scrollTvRow('tv-pick-row', 1)">›</button>
+    </div>
+  </section>
+
+  <!-- 我的收藏（动态显示） -->
+  <section class="cinema-row tv-row" id="tv-watchlist-section" style="display:none;">
+    <div class="tv-row-header">
+      <h2 class="tv-row-title">♥ 我的收藏</h2>
+    </div>
+    <div class="cinema-scroll-wrap">
+      <button class="cinema-scroll-arrow left focusable" tabindex="0" aria-label="向左滚动" onclick="scrollTvRow('tv-watchlist-row', -1)">‹</button>
+      <div class="cinema-scroll tv-scroll-row" id="tv-watchlist-row"></div>
+      <button class="cinema-scroll-arrow right focusable" tabindex="0" aria-label="向右滚动" onclick="scrollTvRow('tv-watchlist-row', 1)">›</button>
+    </div>
+  </section>
+
+  <!-- 高分精选 -->
+  <section class="cinema-row tv-row">
+    <div class="tv-row-header">
+      <h2 class="tv-row-title">⭐ 高分精选</h2>
+    </div>
+    <div class="cinema-scroll-wrap">
+      <button class="cinema-scroll-arrow left focusable" tabindex="0" aria-label="向左滚动" onclick="scrollTvRow('tv-top-rated', -1)">‹</button>
+      <div class="cinema-scroll tv-scroll-row" id="tv-top-rated"></div>
+      <button class="cinema-scroll-arrow right focusable" tabindex="0" aria-label="向右滚动" onclick="scrollTvRow('tv-top-rated', 1)">›</button>
+    </div>
+  </section>
+
+  <!-- 近期佳片 -->
+  <section class="cinema-row tv-row">
+    <div class="tv-row-header">
+      <h2 class="tv-row-title">🆕 近期佳片</h2>
+    </div>
+    <div class="cinema-scroll-wrap">
+      <button class="cinema-scroll-arrow left focusable" tabindex="0" aria-label="向左滚动" onclick="scrollTvRow('tv-recent', -1)">‹</button>
+      <div class="cinema-scroll tv-scroll-row" id="tv-recent"></div>
+      <button class="cinema-scroll-arrow right focusable" tabindex="0" aria-label="向右滚动" onclick="scrollTvRow('tv-recent', 1)">›</button>
+    </div>
+  </section>
+
+  <!-- 剧情精选 -->
+  <section class="cinema-row tv-row">
+    <div class="tv-row-header">
+      <h2 class="tv-row-title">🎭 剧情精选</h2>
+    </div>
+    <div class="cinema-scroll-wrap">
+      <button class="cinema-scroll-arrow left focusable" tabindex="0" aria-label="向左滚动" onclick="scrollTvRow('tv-drama', -1)">‹</button>
+      <div class="cinema-scroll tv-scroll-row" id="tv-drama"></div>
+      <button class="cinema-scroll-arrow right focusable" tabindex="0" aria-label="向右滚动" onclick="scrollTvRow('tv-drama', 1)">›</button>
+    </div>
+  </section>
+
+</main>
+
+<!-- TVBox 源设置（收纳到模态面板） -->
+<div class="tv-settings-overlay" id="tv-settings-overlay">
+  <div class="tv-settings-panel" role="dialog" aria-modal="true" aria-labelledby="tv-settings-title">
+    <button class="tv-settings-close focusable" tabindex="0" onclick="closeTvSettings()" aria-label="关闭设置">✕</button>
+    <h2 id="tv-settings-title">⚙ 播放源设置</h2>
+    <div class="tv-source-bar" id="tv-source-bar">
+      <div class="tv-source-input">
+        <select id="tv-source-select" class="focusable" tabindex="0" onchange="onCommunitySourceChange(this)">
+          <option value="">🌐 选择社区源…</option>
+        </select>
+        <input type="text" id="tv-source-url" class="focusable" tabindex="0" placeholder="粘贴 TVBox 配置 URL，按 ↵ 加载">
+        <button class="tv-btn tv-btn-secondary focusable" tabindex="0" onclick="loadTvboxSource()">加载源</button>
+      </div>
+      <div class="tv-source-input">
+        <input type="text" id="tv-source-search" class="focusable" tabindex="0" placeholder="在源中搜索影片并播放，按 ↵ 搜索">
+        <button class="tv-btn tv-btn-primary focusable" tabindex="0" onclick="searchTvboxAndPlay()">🔍 搜索播放</button>
+      </div>
+      <div class="tv-source-status" id="tv-source-status">未加载第三方源</div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/app.js?v=14"></script>
+<script src="/static/js/player.js?v=10"></script>
+<script>
+let currentPick = null;
+const movieUrlMap = new Map();
+
+function cardPosterHtml(m) {
+  const direct = m['封面URL'] ? Util.escapeJs(m['封面URL']) : '';
+  const proxied = m['封面URL'] ? `/api/proxy-image?url=${encodeURIComponent(m['封面URL'])}` : '';
+  return `
+    <img src="${proxied}" data-direct="${direct}" decoding="async" alt="${Util.escape(m['片名'] || '')}" loading="lazy"
+      onerror="if(this.dataset.direct && this.src.indexOf('/api/proxy-image')===0){this.src=this.dataset.direct;this.referrerPolicy='no-referrer';}else{this.style.display='none'; const p=this.parentElement.querySelector('.tv-poster-placeholder'); if(p) p.style.display='flex';}">
+    <span class="tv-poster-placeholder" style="display:${m['封面URL'] ? 'none' : 'flex'}; font-size:3rem;">🎬</span>
+  `;
+}
+
+function renderCard(m, featured = false) {
+  const sizeClass = featured ? 'tv-card-featured' : 'tv-card';
+  const meta = featured
+    ? `<div class="tv-pick-meta">⭐ ${m['评分']} / 10 &nbsp;|&nbsp; 📅 ${m['年份'] || '?'} &nbsp;|&nbsp; 🌍 ${(m['制片国家'] || '').split('/')[0] || '?'}</div>`
+    : `<div class="cinema-card-meta">${m['年份'] || ''} · ${(m['制片国家'] || '').split('/')[0] || ''}</div>`;
+  const summary = featured
+    ? `<div class="tv-pick-summary">${Util.escape(Util.truncate(m['简介'] || m['短评'] || '', 160))}</div>`
+    : '';
+  const detailHref = m._id != null ? `/movie?id=${m._id}` : `/browse?q=${encodeURIComponent(m['片名'] || '')}`;
+  return `
+    <div class="cinema-card ${sizeClass} focusable" tabindex="0"
+      data-movie-id="${m._id != null ? m._id : ''}"
+      data-url="${Util.escape(m['详情URL'] || '')}"
+      data-title="${Util.escape(m['片名'] || '')}">
+      <div class="cinema-card-poster">
+        ${cardPosterHtml(m)}
+        <div class="cinema-card-rating">⭐ ${m['评分']}</div>
+        <button class="cinema-card-play focusable" tabindex="0" data-title="${Util.escape(m['片名'] || '')}" title="播放">▶</button>
+      </div>
+      <div class="cinema-card-body">
+        <div class="cinema-card-title">${Util.escape(m['片名'])}</div>
+        ${meta}
+        ${summary}
+        <div class="tv-card-actions">
+          <button class="tv-fav-btn focusable" tabindex="0" title="收藏">🤍</button>
+          <a class="tv-detail-btn focusable" tabindex="0" href="${detailHref}" title="数据名片">📊</a>
+          <button class="tv-play-btn focusable" tabindex="0" title="播放" data-title="${Util.escape(m['片名'] || '')}">▶</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindRow(container) {
+  container.querySelectorAll('.cinema-card').forEach(card => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('a, button')) return;
+      playMovieByCard(card);
+    });
+
+    const playBtn = card.querySelector('.tv-play-btn');
+    if (playBtn) {
+      playBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        PlayHub.playMovie(playBtn.dataset.title);
+      });
+    }
+
+    const overlayPlay = card.querySelector('.cinema-card-play');
+    if (overlayPlay) {
+      overlayPlay.addEventListener('click', (e) => {
+        e.stopPropagation();
+        PlayHub.playMovie(overlayPlay.dataset.title);
+      });
+    }
+
+    const favBtn = card.querySelector('.tv-fav-btn');
+    if (favBtn) {
+      favBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const url = card.dataset.url;
+        const title = card.dataset.title;
+        const saved = await WatchlistStore.isSaved(url);
+        if (saved) {
+          await WatchlistStore.removeByUrl(url);
+        } else {
+          await WatchlistStore.add({ '片名': title, '详情URL': url });
+        }
+        await updateFavButton(favBtn, url);
+        window.updateNavBadge && window.updateNavBadge();
+        loadWatchlistRow();
+      });
+      updateFavButton(favBtn, card.dataset.url);
+    }
+  });
+}
+
+async function updateFavButton(btn, url) {
+  const saved = await WatchlistStore.isSaved(url);
+  btn.textContent = saved ? '❤️' : '🤍';
+}
+
+async function loadTonightPicks(count = 6) {
+  try {
+    const data = await API.randomMovies({ count });
+    const picks = data.movies || [];
+    if (!picks.length) {
+      const container = document.getElementById('tv-pick-row');
+      container.innerHTML = '<div class="tv-empty-row">推荐加载失败，请重试</div>';
+      return;
+    }
+    picks.forEach(m => {
+      const key = m['详情URL'] || m['片名'];
+      movieUrlMap.set(key, m);
+    });
+    currentPick = picks[0];
+    renderHero(currentPick);
+    const container = document.getElementById('tv-pick-row');
+    container.innerHTML = picks.map(m => renderCard(m)).join('');
+    bindRow(container);
+  } catch (e) {
+    document.getElementById('tv-pick-row').innerHTML =
+      '<div class="tv-empty-row">推荐加载失败，请重试</div>';
+  }
+}
+
+function renderHero(m) {
+  if (!m) return;
+  const hero = document.getElementById('tv-hero');
+  const backdrop = document.getElementById('tv-hero-backdrop');
+  const title = document.getElementById('tv-hero-title');
+  const summary = document.getElementById('tv-hero-summary');
+  const meta = document.getElementById('tv-hero-meta');
+  const detail = document.getElementById('tv-hero-detail');
+  const posterUrl = m['封面URL'] ? `/api/proxy-image?url=${encodeURIComponent(m['封面URL'])}` : '';
+  const directUrl = m['封面URL'] || '';
+  backdrop.style.backgroundImage = posterUrl ? `url('${posterUrl}')` : 'none';
+  backdrop.dataset.direct = directUrl;
+  title.textContent = m['片名'] || '';
+  summary.textContent = Util.truncate(m['简介'] || m['短评'] || '', 220);
+  const genres = (m['类型'] || '').split('/').map(g => g.trim()).filter(Boolean).slice(0, 3);
+  const year = m['年份'] || '?';
+  const country = (m['制片国家'] || '').split('/')[0] || '?';
+  const rating = m['评分'] || '?';
+  meta.innerHTML = `
+    <span class="tv-hero-badge">⭐ ${rating}</span>
+    <span>${year}</span>
+    <span>${country}</span>
+    ${genres.map(g => `<span class="tv-hero-genre">${Util.escape(g)}</span>`).join('')}
+  `;
+  detail.href = m._id != null ? `/movie?id=${m._id}` : `/browse?q=${encodeURIComponent(m['片名'] || '')}`;
+  hero.style.display = '';
+}
+
+async function loadCategoryRow(genre) {
+  const existing = document.getElementById('tv-category-row');
+  if (existing) existing.remove();
+  if (!genre) return;
+  try {
+    const res = await API.fetchMovies({ genre, sort_by: 'rating', order: 'desc', per_page: 15 });
+    const movies = res.data || [];
+    if (!movies.length) return;
+    const section = document.createElement('section');
+    section.className = 'cinema-row tv-row';
+    section.id = 'tv-category-row';
+    section.innerHTML = `
+      <div class="tv-row-header">
+        <h2 class="tv-row-title">🏷️ ${Util.escape(genre)}精选</h2>
+      </div>
+      <div class="cinema-scroll-wrap">
+        <button class="cinema-scroll-arrow left focusable" tabindex="0" aria-label="向左滚动" onclick="scrollTvRow('tv-category-scroll', -1)">‹</button>
+        <div class="cinema-scroll tv-scroll-row" id="tv-category-scroll"></div>
+        <button class="cinema-scroll-arrow right focusable" tabindex="0" aria-label="向右滚动" onclick="scrollTvRow('tv-category-scroll', 1)">›</button>
+      </div>
+    `;
+    const after = document.getElementById('tv-categories');
+    if (after && after.nextElementSibling) {
+      after.parentNode.insertBefore(section, after.nextElementSibling);
+    }
+    renderRow('tv-category-scroll', movies);
+  } catch (e) {
+    console.error('加载分类失败:', e);
+  }
+}
+
+async function loadRows() {
+  try {
+    const [topRated, recent, drama] = await Promise.all([
+      API.fetchMovies({ sort_by: 'rating', order: 'desc', per_page: 15 }),
+      API.fetchMovies({ sort_by: 'year', order: 'desc', per_page: 15 }),
+      API.fetchMovies({ genre: '剧情', sort_by: 'rating', order: 'desc', per_page: 15 }),
+    ]);
+    renderRow('tv-top-rated', topRated.data);
+    renderRow('tv-recent', recent.data);
+    renderRow('tv-drama', drama.data);
+  } catch (e) {
+    console.error('加载影片行失败:', e);
+  }
+}
+
+function renderRow(containerId, movies) {
+  const container = document.getElementById(containerId);
+  if (!movies || !movies.length) {
+    container.innerHTML = '<div class="tv-empty-row">暂无内容</div>';
+    return;
+  }
+  movies.forEach(m => movieUrlMap.set(m['详情URL'] || '', m));
+  container.innerHTML = movies.map(m => renderCard(m)).join('');
+  bindRow(container);
+}
+
+async function loadWatchlistRow() {
+  try {
+    const items = await WatchlistStore.getAll();
+    const section = document.getElementById('tv-watchlist-section');
+    const container = document.getElementById('tv-watchlist-row');
+    if (!items || items.length === 0) {
+      section.style.display = 'none';
+      return;
+    }
+    section.style.display = '';
+    const movies = items.map(item => {
+      const matched = movieUrlMap.get(item.movie_url);
+      if (matched) return matched;
+      return {
+        _id: null,
+        '片名': item.movie_title,
+        '详情URL': item.movie_url,
+        '评分': '?',
+        '年份': '',
+        '制片国家': '',
+        '封面URL': '',
+        '简介': '',
+      };
+    });
+    container.innerHTML = movies.map(m => renderCard(m)).join('');
+    bindRow(container);
+  } catch (e) {
+    console.error('加载收藏失败:', e);
+  }
+}
+
+function playMovieByCard(card) {
+  const title = card.dataset.title;
+  if (title) PlayHub.playMovie(title);
+}
+
+function scrollTvRow(rowId, direction) {
+  const row = document.getElementById(rowId);
+  if (!row) return;
+  const card = row.querySelector('.cinema-card');
+  const step = card ? card.offsetWidth + 24 : 300;
+  row.scrollBy({ left: direction * step * 2, behavior: 'smooth' });
+}
+
+// TVBox 源集成
+function setSourceStatus(msg) {
+  const el = document.getElementById('tv-source-status');
+  if (el) el.textContent = msg;
+}
+
+async function refreshSourceStatus() {
+  try {
+    const r = await fetch('/api/tvbox/config');
+    const j = await r.json();
+    if (j.loaded) {
+      setSourceStatus(`已加载 ${j.source_count} 个源，${j.cms_searchable} 个可搜索`);
+    } else {
+      setSourceStatus('未加载第三方源');
+    }
+  } catch (e) { setSourceStatus('源状态获取失败'); }
+}
+
+async function loadCommunitySources() {
+  try {
+    const r = await fetch('/api/tvbox/community-sources');
+    const j = await r.json();
+    const sel = document.getElementById('tv-source-select');
+    sel.innerHTML = '<option value="">🌐 选择社区源…</option>' +
+      j.sources.map(s => `<option value="${Util.escape(s.url)}">${Util.escape(s.name)}</option>`).join('');
+  } catch (e) { console.error(e); }
+}
+
+function onCommunitySourceChange(sel) {
+  if (sel.value) {
+    document.getElementById('tv-source-url').value = sel.value;
+  }
+}
+
+async function loadTvboxSource() {
+  const url = document.getElementById('tv-source-url').value.trim();
+  if (!url) return;
+  setSourceStatus('正在加载配置...');
+  const r = await fetch('/api/tvbox/config', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({url})
+  });
+  const j = await r.json();
+  if (!r.ok) {
+    setSourceStatus('加载失败：' + (j.error || '未知错误'));
+    return;
+  }
+  setSourceStatus(`配置加载成功：${j.source_count} 个源，${j.cms_searchable} 个可搜索`);
+}
+
+async function searchTvboxAndPlay(keyword) {
+  if (!keyword) keyword = document.getElementById('tv-source-search').value.trim();
+  if (!keyword) return;
+  setSourceStatus(`正在搜索「${keyword}」...`);
+  const r = await fetch(`/api/tvbox/search?q=${encodeURIComponent(keyword)}`);
+  const j = await r.json();
+  if (!r.ok) {
+    setSourceStatus('搜索失败：' + (j.error || '未知错误'));
+    return;
+  }
+  if (!j.results.length) {
+    setSourceStatus(`未找到「${keyword}」的播放源`);
+    return;
+  }
+  const first = j.results[0];
+  setSourceStatus(`找到 ${j.results.length} 条结果，跳转播放...`);
+  location.href = `/play?source=${encodeURIComponent(first._source_key)}&vod_id=${encodeURIComponent(first.vod_id || '')}`;
+}
+
+async function playCurrentPick() {
+  if (!currentPick) return;
+  PlayHub.playMovie(currentPick['片名']);
+}
+
+// 设置面板
+let settingsReturnFocus = null;
+function openTvSettings() {
+  const overlay = document.getElementById('tv-settings-overlay');
+  settingsReturnFocus = document.activeElement;
+  overlay.classList.add('open');
+  const input = document.getElementById('tv-source-url');
+  if (input) setTimeout(() => input.focus(), 50);
+}
+function closeTvSettings() {
+  const overlay = document.getElementById('tv-settings-overlay');
+  overlay.classList.remove('open');
+  if (settingsReturnFocus && settingsReturnFocus.focus) {
+    settingsReturnFocus.focus();
+  }
+}
+
+// 输入框回车
+const sourceUrlInput = document.getElementById('tv-source-url');
+const sourceSearchInput = document.getElementById('tv-source-search');
+if (sourceUrlInput) {
+  sourceUrlInput.addEventListener('keydown', e => { if (e.key === 'Enter') loadTvboxSource(); });
+}
+if (sourceSearchInput) {
+  sourceSearchInput.addEventListener('keydown', e => { if (e.key === 'Enter') searchTvboxAndPlay(); });
+}
+
+// 遥控器/键盘方向键导航
+document.addEventListener('keydown', e => {
+  const active = document.activeElement;
+  const card = active && active.closest('.cinema-card');
+  const row = active && active.closest('.tv-scroll-row');
+  const settingsOpen = document.getElementById('tv-settings-overlay').classList.contains('open');
+
+  if (e.key === 'Escape') {
+    if (settingsOpen) closeTvSettings();
+    return;
+  }
+
+  if (settingsOpen) {
+    if (e.key === 'Enter' && active && active.tagName !== 'INPUT' && active.tagName !== 'SELECT') {
+      active.click();
+    }
+    return;
+  }
+
+  if (!['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','Enter'].includes(e.key)) return;
+
+  if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    if (row && card) {
+      const cards = Array.from(row.querySelectorAll('.cinema-card'));
+      const idx = cards.indexOf(card);
+      if (cards[idx + 1]) cards[idx + 1].focus();
+    } else {
+      focusNextGlobal(active);
+    }
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    if (row && card) {
+      const cards = Array.from(row.querySelectorAll('.cinema-card'));
+      const idx = cards.indexOf(card);
+      if (cards[idx - 1]) cards[idx - 1].focus();
+    } else {
+      focusPrevGlobal(active);
+    }
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (row && card) {
+      const currentSection = row.closest('.tv-row');
+      const nextSection = currentSection && currentSection.nextElementSibling;
+      const nextRow = nextSection && nextSection.querySelector('.tv-scroll-row');
+      const firstCard = nextRow && nextRow.querySelector('.cinema-card');
+      if (firstCard) {
+        firstCard.focus();
+        firstCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    } else {
+      focusNextGlobal(active);
+    }
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (row && card) {
+      const currentSection = row.closest('.tv-row');
+      const prevSection = currentSection && currentSection.previousElementSibling;
+      const prevRow = prevSection && prevSection.querySelector('.tv-scroll-row');
+      const firstCard = prevRow && prevRow.querySelector('.cinema-card');
+      if (firstCard) {
+        firstCard.focus();
+        firstCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    } else {
+      focusPrevGlobal(active);
+    }
+  } else if (e.key === 'Enter') {
+    if (card) {
+      e.preventDefault();
+      playMovieByCard(card);
+    }
+  }
+});
+
+function getFocusables() {
+  return Array.from(document.querySelectorAll('.focusable, a, button, input, select'))
+    .filter(el => el.offsetParent !== null && !el.disabled && el.tabIndex >= -1);
+}
+function focusNextGlobal(current) {
+  const f = getFocusables();
+  const idx = f.indexOf(current);
+  if (idx >= 0 && f[idx + 1]) f[idx + 1].focus();
+}
+function focusPrevGlobal(current) {
+  const f = getFocusables();
+  const idx = f.indexOf(current);
+  if (idx > 0 && f[idx - 1]) f[idx - 1].focus();
+}
+
+// 分类 chips
+function initCategoryChips() {
+  const container = document.getElementById('tv-categories');
+  if (!container) return;
+  container.querySelectorAll('.tv-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      container.querySelectorAll('.tv-chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      loadCategoryRow(chip.dataset.genre);
+    });
+  });
+}
+
+// 头图加载失败时回退到原链
+function initHeroBackdropFallback() {
+  const backdrop = document.getElementById('tv-hero-backdrop');
+  if (!backdrop) return;
+  backdrop.addEventListener('error', () => {
+    const direct = backdrop.dataset.direct;
+    if (direct && backdrop.style.backgroundImage.indexOf('/api/proxy-image') !== -1) {
+      backdrop.style.backgroundImage = `url('${direct}')`;
+    }
+  });
+}
+
+// 初始化
+loadTonightPicks();
+loadRows().then(loadWatchlistRow);
+loadCommunitySources();
+refreshSourceStatus();
+initCategoryChips();
+initHeroBackdropFallback();
+</script>
+</body>
+</html>

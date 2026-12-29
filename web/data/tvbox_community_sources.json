@@ -1,0 +1,54 @@
+{
+  "note": "本文件收录互联网公开维护的 TVBox 配置示例，仅作索引，不保证持续可用。请自行甄别合规性。",
+  "updated": "2026-06-30",
+  "sources": [
+    {
+      "name": "老刘备 (raw.liucn.cc)",
+      "url": "https://raw.liucn.cc/box/m.json",
+      "desc": "社区维护较久的综合源，含 CMS 站点与解析线路",
+      "verified": true,
+      "cms_count": 15,
+      "parse_count": 27
+    },
+    {
+      "name": "CVKKJ 源",
+      "url": "https://tv.cvkkj.top/1.json",
+      "desc": "单 CMS 源 + 少量解析，结构简洁",
+      "verified": true,
+      "cms_count": 1,
+      "parse_count": 4
+    },
+    {
+      "name": "1771245847 聚合",
+      "url": "https://cdn.jsdelivr.net/gh/1771245847/TvBox@master/tvbox.json",
+      "desc": "GitHub 开源仓库聚合配置",
+      "verified": true,
+      "cms_count": 4,
+      "parse_count": 3
+    },
+    {
+      "name": "dxawi / 0.json",
+      "url": "https://dxawi.github.io/0/0.json",
+      "desc": "轻量配置，少量 CMS 源",
+      "verified": true,
+      "cms_count": 3,
+      "parse_count": 0
+    },
+    {
+      "name": "高天流水 gao/js.json",
+      "url": "https://gcore.jsdelivr.net/gh/gaotianliuyun/gao@master/js.json",
+      "desc": "以解析和 js 源为主，CMS 可搜索源较少",
+      "verified": true,
+      "cms_count": 0,
+      "parse_count": 11
+    },
+    {
+      "name": "俊于 top98",
+      "url": "http://home.jundie.top:81/top98.json",
+      "desc": "以解析线路为主",
+      "verified": true,
+      "cms_count": 0,
+      "parse_count": 15
+    }
+  ]
+}

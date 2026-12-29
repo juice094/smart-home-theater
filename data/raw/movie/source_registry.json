@@ -1,0 +1,65 @@
+{
+  "sources": {
+    "douban": {
+      "priority": 1,
+      "trusted_fields": [
+        "片名",
+        "评分",
+        "评分人数",
+        "导演",
+        "主演",
+        "类型",
+        "制片国家",
+        "简介",
+        "短评"
+      ],
+      "enabled": true
+    },
+    "douban-web": {
+      "priority": 1,
+      "trusted_fields": [
+        "片名",
+        "评分",
+        "导演",
+        "主演",
+        "类型",
+        "制片国家",
+        "语言",
+        "片长",
+        "上映日期",
+        "年份",
+        "原名",
+        "又名",
+        "简介",
+        "封面URL"
+      ],
+      "enabled": true
+    },
+    "tmdb": {
+      "priority": 2,
+      "trusted_fields": [
+        "原名",
+        "又名",
+        "语言",
+        "片长",
+        "上映日期",
+        "封面URL",
+        "简介",
+        "制片国家"
+      ],
+      "enabled": false
+    },
+    "omdb": {
+      "priority": 3,
+      "trusted_fields": [
+        "语言",
+        "片长",
+        "上映日期",
+        "导演",
+        "类型"
+      ],
+      "enabled": false
+    }
+  },
+  "merge_policy": "priority_then_non_empty"
+}

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电影对比 · 智能家庭影院</title>
+<link rel="preconnect" href="https://img1.doubanio.com">
+<link rel="preconnect" href="https://img2.doubanio.com">
+<link rel="preconnect" href="https://img3.doubanio.com">
+<link rel="preconnect" href="https://img9.doubanio.com">
+<link rel="stylesheet" href="/static/css/style.css?v=10">
+<style>
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 20px;
+  }
+  .compare-card {
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg); padding: 24px;
+    position: relative;
+    transition: all 0.3s;
+  }
+  .compare-card:hover { border-color: var(--border-gold); }
+  .compare-card .pick-btn {
+    position: absolute; top: 16px; right: 16px;
+  }
+  .compare-card.highlight {
+    border-color: var(--accent-gold);
+    box-shadow: 0 0 30px rgba(212,168,83,0.2);
+  }
+  .compare-poster {
+    width: 100%; height: 180px;
+    background: linear-gradient(135deg, rgba(212,168,83,0.15), rgba(192,57,43,0.08));
+    border-radius: var(--radius-md); display: flex;
+    align-items: center; justify-content: center;
+    font-size: 4rem; margin-bottom: 16px;
+  }
+  .compare-title {
+    font-family: var(--font-display); font-size: 1.3rem; font-weight: 700;
+    color: var(--text-primary); margin-bottom: 4px;
+  }
+  .compare-rating {
+    font-size: 1.5rem; color: var(--accent-gold); font-weight: 700;
+    margin-bottom: 16px;
+  }
+  .compare-row {
+    display: flex; justify-content: space-between;
+    padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.04);
+    font-size: 0.9rem;
+  }
+  .compare-row .label { color: var(--text-dim); }
+  .compare-row .value { color: var(--text-primary); font-weight: 500; text-align: right; }
+
+  .search-box {
+    display: flex; gap: 12px; margin-bottom: 24px;
+  }
+  .search-box input {
+    flex: 1; padding: 12px 18px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border-subtle);
+    border-radius: 24px; color: var(--text-primary);
+    font-size: 1rem; outline: none;
+  }
+  .search-box input:focus { border-color: var(--accent-gold); }
+
+  .search-results {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 20px;
+  }
+  .search-result-item {
+    padding: 6px 14px; background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border-subtle); border-radius: 8px;
+    cursor: pointer; font-size: 0.85rem; transition: all 0.2s;
+  }
+  .search-result-item:hover { border-color: var(--accent-gold); background: rgba(212,168,83,0.08); }
+</style>
+</head>
+<body>
+
+{% set active = 'compare' %}
+{% include 'header.html' %}
+
+<div class="container section">
+  <div class="section-title">⚖️ 电影对比</div>
+  <p style="color:var(--text-dim); margin-bottom:20px;">选择 2-3 部电影进行横向对比，帮助你做出最佳观影选择</p>
+
+  <!-- 搜索添加电影 -->
+  <div class="search-box">
+    <input type="text" id="search-input" placeholder="搜索片名添加对比..."
+      oninput="Util.debounce(searchMovie, 300)()">
+  </div>
+  <div class="search-results" id="search-results"></div>
+
+  <!-- 对比面板 -->
+  <div class="compare-grid" id="compare-grid">
+    <div class="empty-state" style="grid-column:1/-1;">
+      <div class="emoji">🎞️</div>
+      <p>搜索并添加电影开始对比</p>
+      <p style="font-size:0.85rem;">最多可对比 3 部</p>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/app.js?v=14"></script>
+<script>
+let compareIds = [];
+
+// 从 URL 读取预设 IDs
+document.addEventListener('DOMContentLoaded', () => {
+  const params = new URLSearchParams(window.location.search);
+  const ids = params.get('ids');
+  if (ids) {
+    compareIds = ids.split(',').map(Number).filter(n => !isNaN(n)).slice(0, 3);
+    renderCompare();
+  }
+});
+
+async function searchMovie() {
+  const q = document.getElementById('search-input').value.trim();
+  if (q.length < 2) { document.getElementById('search-results').innerHTML = ''; return; }
+
+  try {
+    const data = await API.search(q);
+    const container = document.getElementById('search-results');
+    container.innerHTML = data.results.slice(0, 8).map(m => `
+      <span class="search-result-item" data-movie-id="${m._id}">
+        ＋ ${Util.escape(m['片名'])} (${m['评分']})
+      </span>
+    `).join('');
+    container.querySelectorAll('.search-result-item').forEach(item => {
+      item.addEventListener('click', () => addToCompare(Number(item.dataset.movieId)));
+    });
+  } catch(e) { console.error(e); }
+}
+
+async function addToCompare(id) {
+  if (compareIds.includes(id)) return;
+  if (compareIds.length >= 3) {
+    alert('最多对比 3 部电影'); return;
+  }
+  compareIds.push(id);
+  document.getElementById('search-input').value = '';
+  document.getElementById('search-results').innerHTML = '';
+  await renderCompare();
+}
+
+async function removeFromCompare(id) {
+  compareIds = compareIds.filter(i => i !== id);
+  await renderCompare();
+}
+
+async function renderCompare() {
+  const grid = document.getElementById('compare-grid');
+  if (!compareIds.length) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="emoji">🎞️</div><p>搜索并添加电影开始对比</p></div>`;
+    return;
+  }
+
+  try {
+    const movies = await Promise.all(compareIds.map(id => API.fetchMovie(id).catch(() => null)));
+    grid.innerHTML = movies.map((m, idx) => {
+      if (!m) return '';
+      const hasCover = !!m['封面URL'];
+      return `
+      <div class="compare-card" data-compare-idx="${idx}" data-url="${Util.escape(m['详情URL']||'')}" data-title="${Util.escape(m['片名']||'')}">
+        <button class="btn-icon pick-btn remove-compare-btn" data-id="${compareIds[idx]}" title="移除">✕</button>
+        <div class="compare-poster" style="position:relative; overflow:hidden;">
+          ${hasCover ? `<img src="/api/proxy-image?url=${encodeURIComponent(m['封面URL'])}" data-direct="${Util.escapeJs(m['封面URL'])}" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" alt="" onerror="if(this.dataset.direct && this.src.indexOf('/api/proxy-image')===0){this.src=this.dataset.direct;this.referrerPolicy='no-referrer';}else{this.style.display='none'; this.nextElementSibling.style.display='flex';}" loading="lazy"><span style="display:none; font-size:3rem;">🎬</span>` : '<span style="font-size:3rem;">🎬</span>'}
+        </div>
+        <button class="btn btn-sm compare-fav-btn" style="margin-top:8px; width:100%;" data-url="${Util.escape(m['详情URL']||'')}" data-title="${Util.escape(m['片名']||'')}">🤍 加入收藏</button>
+        <div class="compare-title">${Util.escape(m['片名'])}</div>
+        <div class="compare-rating">⭐ ${m['评分']} / 10</div>
+        <div class="compare-row"><span class="label">导演</span><span class="value">${Util.escape(m['导演']||'-')}</span></div>
+        <div class="compare-row"><span class="label">类型</span><span class="value">${Util.escape(m['类型']||'-')}</span></div>
+        <div class="compare-row"><span class="label">国家</span><span class="value">${Util.escape(m['制片国家']||'-')}</span></div>
+        <div class="compare-row"><span class="label">语言</span><span class="value">${Util.escape(m['语言']||'-')}</span></div>
+        <div class="compare-row"><span class="label">片长</span><span class="value">${Util.escape(m['片长']||'-')}</span></div>
+        <div class="compare-row"><span class="label">年份</span><span class="value">${m['年份']||'-'}</span></div>
+        <div class="compare-row"><span class="label">上映日期</span><span class="value">${Util.escape(Util.truncate(m['上映日期']||'-', 30))}</span></div>
+        <div class="compare-row"><span class="label">评分人数</span><span class="value">${Util.formatNumber(m['评分人数']||0)}</span></div>
+        <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-subtle); font-size:0.85rem; color:var(--text-dim); line-height:1.6;">
+          ${Util.escape(Util.truncate(m['简介']||m['短评']||'暂无简介', 150))}
+        </div>
+      </div>`;
+    }).join('');
+
+    grid.querySelectorAll('.remove-compare-btn').forEach(btn => {
+      btn.addEventListener('click', () => removeFromCompare(Number(btn.dataset.id)));
+    });
+
+    grid.querySelectorAll('.compare-fav-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const url = btn.dataset.url;
+        const saved = await WatchlistStore.isSaved(url);
+        if (saved) {
+          await WatchlistStore.removeByUrl(url);
+          btn.textContent = '🤍 加入收藏';
+          btn.classList.remove('btn-secondary');
+          btn.classList.add('btn-primary');
+        } else {
+          await WatchlistStore.add({ '片名': btn.dataset.title, '详情URL': url });
+          btn.textContent = '❤️ 已收藏';
+          btn.classList.remove('btn-primary');
+          btn.classList.add('btn-secondary');
+        }
+        updateWatchlistBadge && updateWatchlistBadge();
+      });
+      // 初始化按钮状态
+      WatchlistStore.isSaved(btn.dataset.url).then(saved => {
+        if (saved) {
+          btn.textContent = '❤️ 已收藏';
+          btn.classList.remove('btn-primary');
+          btn.classList.add('btn-secondary');
+        }
+      });
+    });
+  } catch(e) {
+    grid.innerHTML = `<p style="color:var(--accent-red-light);">加载失败: ${e.message}</p>`;
+  }
+}
+</script>
+</body>
+</html>

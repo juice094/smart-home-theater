@@ -1,0 +1,15 @@
+{
+  "generated_at": "2026-12-29T15:42:32.399251",
+  "total_movies": 718,
+  "core_complete": 718,
+  "deep_complete": 506,
+  "missing_field_counts": {
+    "主演": 12,
+    "制片国家": 1,
+    "语言": 211,
+    "片长": 210,
+    "上映日期": 210,
+    "简介": 211,
+    "封面URL": 1
+  }
+}

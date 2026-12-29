@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电影浏览 · 智能家庭影院</title>
+<link rel="preconnect" href="https://img1.doubanio.com">
+<link rel="preconnect" href="https://img2.doubanio.com">
+<link rel="preconnect" href="https://img3.doubanio.com">
+<link rel="preconnect" href="https://img9.doubanio.com">
+<link rel="stylesheet" href="/static/css/style.css?v=10">
+<link rel="stylesheet" href="/static/css/cinema.css?v=10">
+<style>
+  .card-play-btn {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(212,168,83,0.9);
+    color: #111;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    opacity: 0;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 5;
+  }
+  .movie-card { position: relative; }
+  .movie-card:hover .card-play-btn {
+    opacity: 1;
+  }
+  .card-play-btn:hover {
+    transform: scale(1.1);
+    background: #e8c97a;
+  }
+  .completeness-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 3px 8px;
+    border-radius: 10px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .badge-deep { background: rgba(46, 204, 113, 0.88); color: #062c16; }
+  .badge-core { background: rgba(212, 168, 83, 0.88); color: #2a1f08; }
+  .badge-partial { background: rgba(231, 76, 60, 0.85); color: #fff; }
+</style>
+</head>
+<body>
+
+{% set active = 'browse' %}
+{% include 'header.html' %}
+
+<!-- 顶部搜索与过滤 -->
+<div class="container" style="padding-top: 28px; padding-bottom: 10px;">
+  <div style="display:flex; flex-wrap:wrap; gap: 12px; align-items: center;">
+    <div style="flex:1; min-width: 260px; position:relative;">
+      <input type="text" id="search-input" placeholder="🔍 搜索片名、导演、演员..."
+        class="focusable"
+        style="width:100%; padding: 14px 20px; background: rgba(255,255,255,0.06);
+               border: 1px solid var(--border-subtle); border-radius: 30px;
+               color: var(--text-primary); font-size: 1rem; outline: none;"
+        oninput="Util.debounce(applyFilters, 300)()">
+    </div>
+    <button class="btn btn-secondary focusable" onclick="toggleFilterDrawer()" style="padding: 12px 20px; border-radius: 30px;">⚙️ 筛选</button>
+    <select id="sort-select" onchange="applyFilters()" class="focusable"
+      style="padding: 12px 16px; background: rgba(255,255,255,0.06);
+             border: 1px solid var(--border-subtle); border-radius: 30px;
+             color: var(--text-primary); font-size: 1rem;">
+      <option value="rating">评分从高到低</option>
+      <option value="-rating">评分从低到高</option>
+      <option value="year">年份从新到旧</option>
+      <option value="-year">年份从旧到新</option>
+      <option value="title">片名 A-Z</option>
+    </select>
+    <label class="focusable" style="display:flex; align-items:center; gap: 8px; cursor: pointer;
+                  padding: 10px 16px; border-radius: 30px;
+                  border: 1px solid var(--border-subtle); font-size: 0.9rem;">
+      <input type="checkbox" id="family-mode-toggle" onchange="toggleFamilyMode()">
+      🛡️ 家庭模式
+    </label>
+    <label class="focusable" title="仅显示字段深度完整的影片"
+           style="display:flex; align-items:center; gap: 8px; cursor: pointer;
+                  padding: 10px 16px; border-radius: 30px;
+                  border: 1px solid var(--border-subtle); font-size: 0.9rem;">
+      <input type="checkbox" id="deep-complete-toggle" onchange="applyFilters()">
+      ✦ 深度完整
+    </label>
+  </div>
+
+  <!-- AI 自然语言找片 -->
+  <div style="margin-top: 14px; display: flex; gap: 10px; align-items: center;">
+    <input type="text" id="ai-browse-input" class="focusable" placeholder="✦ 说人话找片：适合雨天看的治愈日本电影、类似肖申克的救赎…"
+      style="flex:1; padding: 12px 20px; background: rgba(255,255,255,0.05);
+             border: 1px solid var(--border-subtle); border-radius: 30px;
+             color: var(--text-primary); font-size: 0.95rem; outline: none;"
+      onkeydown="if(event.key==='Enter') { event.stopPropagation(); const v=this.value.trim(); if(v) AIAssistant.open(v); }">
+    <button id="ai-browse-btn" class="btn btn-secondary focusable" style="padding: 11px 20px; border-radius: 30px;"
+      onclick="event.stopPropagation(); const v=document.getElementById('ai-browse-input').value.trim(); if(v) AIAssistant.open(v);">AI 找片</button>
+  </div>
+
+  <!-- 过滤抽屉 -->
+  <div id="filter-drawer" style="display:none; margin-top: 16px; padding: 18px 20px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 14px;">
+    <div style="margin-bottom: 12px;">
+      <div style="color: var(--text-dim); font-size: 0.85rem; margin-bottom: 8px;">类型</div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px;" id="genre-tags">
+        <span class="tag active" data-genre="" onclick="selectGenre(this, '')">全部</span>
+      </div>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: 0.9rem; color: var(--text-secondary);">
+      <span>年份:</span>
+      <select id="year-min" onchange="applyFilters()" class="focusable" style="background:rgba(255,255,255,0.05); border:1px solid var(--border-subtle); color:var(--text-primary); padding:6px 10px; border-radius:8px;"><option value="">不限</option></select>
+      <span>—</span>
+      <select id="year-max" onchange="applyFilters()" class="focusable" style="background:rgba(255,255,255,0.05); border:1px solid var(--border-subtle); color:var(--text-primary); padding:6px 10px; border-radius:8px;"><option value="">不限</option></select>
+
+      <span style="margin-left: 8px;">评分:</span>
+      <select id="rating-min" onchange="applyFilters()" class="focusable" style="background:rgba(255,255,255,0.05); border:1px solid var(--border-subtle); color:var(--text-primary); padding:6px 10px; border-radius:8px;">
+        <option value="">不限</option>
+        <option value="8.0">≥ 8.0</option>
+        <option value="8.5">≥ 8.5</option>
+        <option value="9.0">≥ 9.0</option>
+        <option value="9.2">≥ 9.2</option>
+        <option value="9.5">≥ 9.5</option>
+      </select>
+      <span>—</span>
+      <select id="rating-max" onchange="applyFilters()" class="focusable" style="background:rgba(255,255,255,0.05); border:1px solid var(--border-subtle); color:var(--text-primary); padding:6px 10px; border-radius:8px;">
+        <option value="">不限</option>
+        <option value="8.5">≤ 8.5</option>
+        <option value="9.0">≤ 9.0</option>
+        <option value="9.2">≤ 9.2</option>
+        <option value="9.5">≤ 9.5</option>
+        <option value="9.8">≤ 9.8</option>
+      </select>
+
+      <span style="margin-left: 8px;">国家:</span>
+      <select id="country-select" onchange="applyFilters()" class="focusable" style="background:rgba(255,255,255,0.05); border:1px solid var(--border-subtle); color:var(--text-primary); padding:6px 10px; border-radius:8px;"><option value="">全部</option></select>
+    </div>
+  </div>
+
+  <div style="margin-top: 14px; color: var(--accent-gold); font-size: 0.9rem;">
+    <span id="result-count"></span>
+  </div>
+</div>
+
+<!-- 电影网格 -->
+<div class="container section">
+  <div class="cinema-browse-grid" id="movie-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 24px;"></div>
+
+  <!-- 分页 -->
+  <div style="display: flex; justify-content: center; gap: 8px; margin-top: 32px;" id="pagination"></div>
+</div>
+
+<!-- 电影详情弹窗 -->
+<div class="modal-overlay" id="detail-modal" style="display:none;" onclick="if(event.target===this)closeDetail()">
+  <div class="modal-panel" id="detail-panel"></div>
+</div>
+
+<script src="/static/js/app.js?v=14"></script>
+<script src="/static/js/player.js?v=10"></script>
+<script>
+// ============================================================
+// 状态
+// ============================================================
+let currentPage = 1;
+let currentGenre = '';
+const perPage = 24;
+
+// ============================================================
+// 初始化
+// ============================================================
+(async function init() {
+  await loadGenres();
+  await loadYearOptions();
+  await loadCountryOptions();
+  initFromUrl();
+  await applyFilters();
+  await updateWatchlistBadge();
+})();
+
+function initFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const q = params.get('q');
+  if (q) {
+    document.getElementById('search-input').value = q;
+  }
+}
+
+async function loadGenres() {
+  try {
+    const data = await API.getDataset('genre_distribution');
+    const container = document.getElementById('genre-tags');
+    data.forEach(g => {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.dataset.genre = g['类型'];
+      tag.textContent = g['类型'];
+      tag.onclick = () => selectGenre(tag, g['类型']);
+      container.appendChild(tag);
+    });
+  } catch(e) { console.error('loadGenres:', e); }
+}
+
+async function loadYearOptions() {
+  try {
+    const data = await API.getDataset('year_trend');
+    const years = data.map(d => +d['年份']).filter(y => y > 1900).sort((a,b) => a-b);
+    const selMin = document.getElementById('year-min');
+    const selMax = document.getElementById('year-max');
+    years.forEach(y => {
+      selMin.innerHTML += `<option value="${y}">${y}</option>`;
+      selMax.innerHTML += `<option value="${y}">${y}</option>`;
+    });
+  } catch(e) {}
+}
+
+async function loadCountryOptions() {
+  try {
+    const data = await API.getDataset('country_distribution');
+    const sel = document.getElementById('country-select');
+    data.forEach(c => {
+      sel.innerHTML += `<option value="${Util.escape(c['国家'])}">${Util.escape(c['国家'])}</option>`;
+    });
+  } catch(e) {}
+}
+
+function selectGenre(el, genre) {
+  document.querySelectorAll('#genre-tags .tag').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  currentGenre = genre;
+  currentPage = 1;
+  applyFilters();
+}
+
+// ============================================================
+// 过滤 & 加载
+// ============================================================
+async function applyFilters() {
+  const params = { page: currentPage, per_page: perPage };
+
+  if (currentGenre) params.genre = currentGenre;
+
+  const search = document.getElementById('search-input').value.trim();
+  if (search) params.search = search;
+
+  const sortVal = document.getElementById('sort-select').value;
+  if (sortVal.startsWith('-')) {
+    params.sort_by = sortVal.slice(1);
+    params.order = 'asc';
+  } else {
+    params.sort_by = sortVal;
+    params.order = 'desc';
+  }
+
+  const yMin = document.getElementById('year-min').value;
+  const yMax = document.getElementById('year-max').value;
+  if (yMin) params.year_min = yMin;
+  if (yMax) params.year_max = yMax;
+
+  const rMin = document.getElementById('rating-min').value;
+  if (rMin) params.rating_min = rMin;
+  const rMax = document.getElementById('rating-max').value;
+  if (rMax) params.rating_max = rMax;
+
+  const country = document.getElementById('country-select').value;
+  if (country) params.country = country;
+
+  if (document.getElementById('deep-complete-toggle').checked) {
+    params.deep_complete = '1';
+  }
+
+  try {
+    const result = await API.fetchMovies(params);
+    renderMovies(result.data);
+    renderPagination(result);
+    document.getElementById('result-count').textContent = `共 ${result.total} 部`;
+  } catch(e) {
+    console.error('applyFilters:', e);
+    document.getElementById('movie-grid').innerHTML = '<div class="empty-state"><div class="emoji">😢</div><p>加载失败，请重试</p></div>';
+  }
+}
+
+function renderMovies(movies) {
+  const grid = document.getElementById('movie-grid');
+  if (!movies.length) {
+    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><div class="emoji">🎞️</div><p>没有匹配的电影</p><p style="font-size:0.85rem;">试试调整过滤条件</p></div>';
+    return;
+  }
+
+  grid.innerHTML = movies.map(m => {
+    const genres = (m['类型']||'').split('/').filter(Boolean).slice(0, 2);
+    const country = (m['制片国家']||'').split('/')[0] || '';
+    const cover = m['封面URL'] || '';
+    const core = m['核心完整'] === 'True' || m['核心完整'] === true || m['核心完整'] === '1';
+    const deep = m['深度完整'] === 'True' || m['深度完整'] === true || m['深度完整'] === '1';
+    const completenessBadge = deep
+      ? `<span class="completeness-badge badge-deep" title="深度完整：核心字段+语言/片长/上映日期/简介/海报均齐全">✦ 完整</span>`
+      : core
+        ? `<span class="completeness-badge badge-core" title="核心完整：片名/评分/导演/类型/年份齐全">✓ 核心</span>`
+        : `<span class="completeness-badge badge-partial" title="字段缺失：可能缺少导演/类型/年份等">⚠ 待补</span>`;
+    return `
+    <div class="cinema-card size-md focusable" tabindex="0" data-title="${Util.escape(m['片名'])}">
+      <a href="/movie?id=${m._id}" class="cinema-card-poster" style="height: 260px; text-decoration:none;color:inherit;display:block;">
+        ${cover ? `<img src="/api/proxy-image?url=${encodeURIComponent(cover)}" data-direct="${Util.escapeJs(cover)}" decoding="async" loading="lazy" alt="" onerror="Util.handlePosterError(this)">` : '🎬'}
+        <div class="cinema-card-rating">⭐ ${m['评分']}</div>
+        ${completenessBadge}
+      </a>
+      <div class="cinema-card-body">
+        <div class="cinema-card-title" title="${Util.escape(m['片名'])}">${Util.escape(m['片名'])}</div>
+        <div class="cinema-card-meta">${m['年份']||''} · ${country ? Util.escape(country) : ''} · ${genres.map(g => Util.escape(g)).join('/')}</div>
+      </div>
+      <button class="cinema-card-play" title="播放" onclick="event.stopPropagation(); PlayHub.playMovie('${Util.escapeJs(m['片名'])}')">▶</button>
+    </div>`;
+  }).join('');
+}
+
+function toggleFilterDrawer() {
+  const el = document.getElementById('filter-drawer');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function renderPagination(result) {
+  const container = document.getElementById('pagination');
+  if (result.total_pages <= 1) { container.innerHTML = ''; return; }
+
+  let html = '';
+  html += `<button class="btn btn-secondary btn-sm" ${currentPage<=1?'disabled':''} onclick="goPage(${currentPage-1})">← 上一页</button>`;
+
+  const total = result.total_pages;
+  let start = Math.max(1, currentPage - 2);
+  let end = Math.min(total, currentPage + 2);
+  if (start > 1) html += `<button class="btn btn-secondary btn-sm" onclick="goPage(1)">1</button>`;
+  if (start > 2) html += `<span style="color:var(--text-dim);padding:0 4px;">…</span>`;
+
+  for (let p = start; p <= end; p++) {
+    html += `<button class="btn btn-secondary btn-sm" style="${p===currentPage?'background:rgba(212,168,83,0.2);border-color:var(--accent-gold);color:var(--accent-gold);':''}" onclick="goPage(${p})">${p}</button>`;
+  }
+
+  if (end < total - 1) html += `<span style="color:var(--text-dim);padding:0 4px;">…</span>`;
+  if (end < total) html += `<button class="btn btn-secondary btn-sm" onclick="goPage(${total})">${total}</button>`;
+
+  html += `<button class="btn btn-secondary btn-sm" ${currentPage>=total?'disabled':''} onclick="goPage(${currentPage+1})">下一页 →</button>`;
+  container.innerHTML = html;
+}
+
+function goPage(p) {
+  currentPage = p;
+  applyFilters();
+  window.scrollTo({ top: 300, behavior: 'smooth' });
+}
+
+// ============================================================
+// 电影详情弹窗
+// ============================================================
+async function openDetail(id) {
+  document.getElementById('detail-modal').style.display = 'flex';
+  document.getElementById('detail-panel').innerHTML = '<div class="spinner" style="margin:40px auto;"></div>';
+
+  try {
+    const m = await API.fetchMovie(id);
+    const genres = (m['类型']||'').split('/').filter(Boolean);
+    const countries = (m['制片国家']||'').split('/').filter(Boolean);
+    const isInWL = await WatchlistStore.isSaved(m['详情URL']||'');
+
+    document.getElementById('detail-panel').innerHTML = `
+      <button class="modal-close" onclick="closeDetail()">✕</button>
+      <div style="display:flex; gap:24px; flex-wrap:wrap;">
+        <!-- 海报 -->
+        <div style="flex:0 0 180px; height:260px; background:linear-gradient(135deg,rgba(212,168,83,0.15),rgba(192,57,43,0.1)); border-radius:var(--radius-md); display:flex; align-items:center; justify-content:center; font-size:4rem; position:relative; overflow:hidden;">
+          ${m['封面URL'] ? `<img src="/api/proxy-image?url=${encodeURIComponent(m['封面URL'])}" data-direct="${Util.escapeJs(m['封面URL'])}" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:var(--radius-md);" alt="" onerror="if(this.dataset.direct && this.src.indexOf('/api/proxy-image')===0){this.src=this.dataset.direct;this.referrerPolicy='no-referrer';}else{this.style.display='none'; this.nextElementSibling.style.display='flex';}"><span style="display:none;">🎬</span>` : '🎬'}
+        </div>
+        <!-- 信息 -->
+        <div style="flex:1; min-width: 280px;">
+          <h2 style="font-family:var(--font-display); color:var(--accent-gold); margin-bottom:8px;">
+            ${Util.escape(m['片名'])}
+          </h2>
+          ${m['原名'] ? `<p style="color:var(--text-dim);font-size:0.9rem;margin-bottom:12px;">${Util.escape(m['原名'])}</p>` : ''}
+
+          <div style="font-size:1.5rem; color:var(--accent-gold); margin-bottom:16px;">
+            ⭐ ${m['评分']} <span style="font-size:0.85rem;color:var(--text-dim);">/ 10</span>
+          </div>
+
+          ${renderCompletenessBar(m)}
+
+          <table style="width:100%;font-size:0.9rem;border-collapse:collapse;">
+            <tr><td style="color:var(--text-dim);padding:4px 8px 4px 0;width:70px;">导演</td><td style="padding:4px 0;">${Util.escape(m['导演']||'-')}</td></tr>
+            <tr><td style="color:var(--text-dim);padding:4px 8px 4px 0;">主演</td><td style="padding:4px 0;">${Util.escape(Util.truncate(m['主演']||'-', 100))}</td></tr>
+            <tr><td style="color:var(--text-dim);padding:4px 8px 4px 0;">类型</td><td style="padding:4px 0;">${genres.map(g => `<span class="tag active genre-tag" data-genre="${Util.escape(g)}" style="cursor:pointer;margin:2px;">${Util.escape(g)}</span>`).join(' ')}</td></tr>
+            <tr><td style="color:var(--text-dim);padding:4px 8px 4px 0;">国家</td><td style="padding:4px 0;">${Util.escape(m['制片国家']||'-')}</td></tr>
+            <tr><td style="color:var(--text-dim);padding:4px 8px 4px 0;">语言</td><td style="padding:4px 0;">${Util.escape(m['语言']||'-')}</td></tr>
+            <tr><td style="color:var(--text-dim);padding:4px 8px 4px 0;">片长</td><td style="padding:4px 0;">${Util.escape(m['片长']||'-')}</td></tr>
+            <tr><td style="color:var(--text-dim);padding:4px 8px 4px 0;">上映</td><td style="padding:4px 0;">${Util.escape(m['上映日期']||'-')}</td></tr>
+            <tr><td style="color:var(--text-dim);padding:4px 8px 4px 0;">评分人数</td><td style="padding:4px 0;">${Util.formatNumber(m['评分人数']||0)}</td></tr>
+          </table>
+
+          <div style="margin-top:16px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-primary" id="play-btn" data-title="${Util.escape(m['片名']||'')}">▶ 播放</button>
+            <a href="/movie?id=${m._id}" class="btn btn-secondary">📊 数据名片</a>
+            <button class="btn ${isInWL ? 'btn-secondary' : 'btn-primary'}" id="wl-btn" data-url="${Util.escape(m['详情URL']||'')}" data-title="${Util.escape(m['片名']||'')}">
+              ${isInWL ? '❤️ 已收藏' : '🤍 加入收藏'}
+            </button>
+            ${m['详情URL'] ? `<a href="${Util.escape(m['详情URL'])}" target="_blank" class="btn btn-secondary">🔗 豆瓣</a>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <!-- 简介 -->
+      <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border-subtle);">
+        <h4 style="color:var(--accent-gold);margin-bottom:8px;">📖 剧情简介</h4>
+        <p style="line-height:1.8; color:var(--text-secondary);">${Util.escape(m['简介']||m['短评']||'暂无简介')}</p>
+      </div>
+    `;
+
+    // 绑定弹窗内交互事件（避免把用户数据拼入 onclick 属性）
+    document.getElementById('wl-btn').addEventListener('click', function() { toggleWatchlist(this); });
+    document.getElementById('play-btn').addEventListener('click', function() { PlayHub.playMovie(this.dataset.title); });
+    document.querySelectorAll('.genre-tag').forEach(tag => {
+      tag.addEventListener('click', () => selectGenreByName(tag.dataset.genre));
+    });
+  } catch(e) {
+    document.getElementById('detail-panel').innerHTML = `<p style="color:var(--accent-red-light);">加载失败: ${e.message}</p>`;
+  }
+}
+
+function closeDetail() {
+  document.getElementById('detail-modal').style.display = 'none';
+}
+
+function renderCompletenessBar(m) {
+  const coreFields = ['片名', '评分', '导演', '类型', '年份'];
+  const deepFields = ['语言', '片长', '上映日期', '简介', '封面URL'];
+  const isPresent = (field) => {
+    const v = m[field];
+    return v !== undefined && v !== null && String(v).trim() !== '' && String(v) !== '0' && String(v) !== '0.0';
+  };
+  const coreOk = coreFields.filter(isPresent).length;
+  const deepOk = deepFields.filter(isPresent).length;
+  const total = coreFields.length + deepFields.length;
+  const score = coreOk + deepOk;
+  const pct = Math.round((score / total) * 100);
+  const coreOkAll = coreOk === coreFields.length;
+  const deepOkAll = deepOk === deepFields.length;
+  const label = deepOkAll ? '深度完整' : coreOkAll ? '核心完整' : '字段待补';
+  const color = deepOkAll ? '#2ecc71' : coreOkAll ? '#d4a853' : '#e74c3c';
+  const title = `核心字段 ${coreOk}/${coreFields.length}，深度字段 ${deepOk}/${deepFields.length}`;
+  return `
+  <div style="margin-bottom:16px;" title="${title}">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; font-size:0.85rem; color:var(--text-dim);">
+      <span>${label}</span>
+      <span style="color:${color}; font-weight:600;">${score}/${total} · ${pct}%</span>
+    </div>
+    <div style="height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden;">
+      <div style="width:${pct}%; height:100%; background:${color}; border-radius:3px; transition:width 0.3s ease;"></div>
+    </div>
+  </div>`;
+}
+
+async function toggleWatchlist(btn) {
+  const url = btn.dataset.url;
+  const title = btn.dataset.title;
+  if (!url) return;
+  const isIn = await WatchlistStore.isSaved(url);
+  if (isIn) {
+    await WatchlistStore.removeByUrl(url);
+    btn.textContent = '🤍 加入收藏';
+    btn.className = 'btn btn-primary';
+  } else {
+    await WatchlistStore.add({ '片名': title, '详情URL': url });
+    btn.textContent = '❤️ 已收藏';
+    btn.className = 'btn btn-secondary';
+  }
+  updateWatchlistBadge();
+}
+
+function selectGenreByName(name) {
+  closeDetail();  // 先关闭弹窗，让用户看到筛选结果
+  const tags = document.querySelectorAll('#genre-tags .tag');
+  tags.forEach(t => {
+    t.classList.remove('active');
+    if (t.dataset.genre === name) { t.classList.add('active'); currentGenre = name; }
+  });
+  currentPage = 1;
+  applyFilters();
+  // 滚动到顶部，让用户看到筛选后的结果
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ============================================================
+// 家庭模式 & 收藏夹计数
+// ============================================================
+async function toggleFamilyMode() {
+  const enabled = document.getElementById('family-mode-toggle').checked;
+  try {
+    await fetch('/api/preferences', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ family_mode: enabled ? 'true' : 'false' }),
+    });
+    applyFilters();
+  } catch(e) { console.error('toggleFamilyMode:', e); }
+}
+
+async function updateWatchlistBadge() {
+  try {
+    if (window.updateNavBadge) await updateNavBadge();
+  } catch(e) {}
+}
+
+// 初始化家庭模式状态
+(async function initFamilyMode() {
+  try {
+    const resp = await fetch('/api/preferences');
+    const prefs = await resp.json();
+    document.getElementById('family-mode-toggle').checked = prefs.family_mode === 'true';
+  } catch(e) {}
+})();
+</script>
+</body>
+</html>

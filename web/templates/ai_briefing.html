@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 简报 · 豆瓣电影 Top250</title>
+<script>
+function loadScript(urls, cb) {
+  if (!urls.length) { if(cb)cb(new Error()); return; }
+  var s = document.createElement('script'); s.src = urls[0];
+  s.onload = function() { if(cb)cb(null); };
+  s.onerror = function() { loadScript(urls.slice(1), cb); };
+  document.head.appendChild(s);
+}
+loadScript([
+  'https://cdn.bootcdn.net/ajax/libs/marked/11.1.1/marked.min.js',
+  'https://lib.baomitu.com/marked/11.1.1/marked.min.js',
+  'https://unpkg.com/marked@11.1.1/marked.min.js',
+]);
+</script>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --card-bg: rgba(16, 22, 42, 0.95);
+    --border: rgba(64, 128, 255, 0.15);
+    --accent: #4a9eff;
+    --text: #c8d6e5;
+    --text-dim: #6b7d99;
+    --gold: #f0c060;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    min-height: 100vh;
+  }
+  body::before {
+    content: '';
+    position: fixed; top:0; left:0; right:0; bottom:0;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(108,92,231,0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at 70% 60%, rgba(74,158,255,0.06) 0%, transparent 50%);
+    pointer-events: none; z-index:0;
+  }
+
+  /* 头部 */
+  .header {
+    position: relative; z-index:1;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 30px;
+    background: linear-gradient(180deg, rgba(10,14,26,0.95) 0%, rgba(10,14,26,0.7) 100%);
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 {
+    font-size: 26px; font-weight: 700; letter-spacing: 3px;
+    background: linear-gradient(90deg, #a29bfe, #6c5ce7, #4a9eff);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .header .back-btn {
+    display: inline-flex; align-items:center; gap:6px;
+    padding: 8px 18px;
+    background: rgba(255,255,255,0.06);
+    color: var(--text); font-size: 14px;
+    border: 1px solid var(--border); border-radius: 20px;
+    text-decoration: none; cursor: pointer;
+    transition: all 0.3s;
+  }
+  .header .back-btn:hover {
+    background: rgba(255,255,255,0.12);
+    border-color: var(--accent);
+  }
+
+  /* 主体 */
+  .main-container {
+    position:relative; z-index:1;
+    max-width: 900px; margin: 24px auto; padding: 0 20px;
+  }
+
+  /* 状态栏 */
+  .status-bar {
+    display: flex; align-items: center; gap: 16px;
+    padding: 16px 24px;
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; margin-bottom: 20px;
+  }
+  .status-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--text-dim); transition: background 0.3s;
+  }
+  .status-dot.loading { background: #f0c060; animation: pulse 1.5s infinite; }
+  .status-dot.done { background: #51cf66; }
+  .status-dot.error { background: #ff6b6b; }
+  @keyframes pulse {
+    0%,100% { opacity:1; } 50% { opacity:0.3; }
+  }
+  .status-text { font-size: 14px; color: var(--text-dim); }
+  .btn-generate {
+    margin-left: auto;
+    padding: 10px 24px;
+    background: linear-gradient(135deg, #6c5ce7, #a29bfe);
+    color: #fff; font-size: 15px; font-weight: 600;
+    border: none; border-radius: 25px; cursor: pointer;
+    letter-spacing: 2px;
+    box-shadow: 0 4px 20px rgba(108,92,231,0.35);
+    transition: all 0.3s;
+  }
+  .btn-generate:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 28px rgba(108,92,231,0.5);
+  }
+  .btn-generate:disabled {
+    opacity: 0.5; cursor: not-allowed; transform: none;
+  }
+
+  /* 内容区 */
+  .briefing-content {
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 32px 36px;
+    min-height: 400px;
+    line-height: 1.85;
+    font-size: 15px;
+  }
+  .briefing-content:empty::after {
+    content: '点击「生成简报」按钮，AI 将分析 Top250 前 100 名电影数据...';
+    color: var(--text-dim); font-style: italic;
+  }
+  /* Markdown 渲染样式 */
+  .briefing-content h2 {
+    font-size: 22px; color: var(--accent); margin: 28px 0 12px;
+    padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .briefing-content h3 {
+    font-size: 18px; color: #a29bfe; margin: 20px 0 10px;
+  }
+  .briefing-content h4 {
+    font-size: 16px; color: var(--text); margin: 16px 0 8px;
+  }
+  .briefing-content p { margin: 10px 0; text-indent: 2em; }
+  .briefing-content ul, .briefing-content ol { margin: 10px 0; padding-left: 2em; }
+  .briefing-content li { margin: 6px 0; }
+  .briefing-content strong { color: var(--gold); font-weight: 600; }
+  .briefing-content em { color: #7bc8ff; }
+  .briefing-content blockquote {
+    border-left: 3px solid #6c5ce7; padding: 8px 16px;
+    margin: 12px 0; background: rgba(108,92,231,0.08);
+    border-radius: 0 6px 6px 0; color: #a29bfe;
+  }
+  .briefing-content code {
+    background: rgba(255,255,255,0.06); padding: 2px 8px;
+    border-radius: 3px; font-size: 13px;
+  }
+  .briefing-content hr {
+    border: none; border-top: 1px solid var(--border); margin: 20px 0;
+  }
+  .briefing-content table {
+    width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;
+  }
+  .briefing-content th {
+    background: rgba(74,158,255,0.1); color: var(--accent);
+    padding: 8px 12px; text-align: left; font-weight: 600;
+  }
+  .briefing-content td {
+    padding: 7px 12px; border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+
+  /* 加载动画 */
+  .loading-spinner {
+    display: none;
+    width: 36px; height: 36px;
+    border: 3px solid rgba(108,92,231,0.2);
+    border-top-color: #a29bfe;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 底部 */
+  .footer {
+    text-align: center; padding: 20px; color: var(--text-dim); font-size: 12px;
+    position: relative; z-index: 1;
+  }
+</style>
+</head>
+<body>
+
+{% set active = 'ai' %}
+{% include 'header.html' %}
+
+<div class="main-container">
+  <h1 style="font-size:1.8rem;margin-bottom:18px;background:linear-gradient(90deg,#a29bfe,#6c5ce7,#4a9eff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">🤖 AI 智能影评简报</h1>
+
+  <!-- 操作栏 -->
+  <div class="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span class="status-text" id="status-text">就绪，等待生成</span>
+    <div class="loading-spinner" id="spinner"></div>
+    <button class="btn-generate" id="btn-generate" onclick="generateBriefing()">
+      ✨ 生成简报
+    </button>
+  </div>
+
+  <!-- 简报内容 -->
+  <div class="briefing-content" id="briefing-content"></div>
+</div>
+
+<div class="footer">
+  Powered by DeepSeek · 数据分析基于豆瓣电影 Top250
+</div>
+
+<script>
+const statusDot = document.getElementById('status-dot');
+const statusText = document.getElementById('status-text');
+const spinner = document.getElementById('spinner');
+const btnGenerate = document.getElementById('btn-generate');
+const contentDiv = document.getElementById('briefing-content');
+
+function setStatus(state) {
+  statusDot.className = 'status-dot';
+  spinner.style.display = 'none';
+  switch(state) {
+    case 'loading':
+      statusDot.classList.add('loading');
+      spinner.style.display = 'block';
+      statusText.textContent = 'AI 正在分析数据，生成简报中...';
+      btnGenerate.disabled = true;
+      break;
+    case 'done':
+      statusDot.classList.add('done');
+      statusText.textContent = '简报生成完成';
+      btnGenerate.disabled = false;
+      break;
+    case 'error':
+      statusDot.classList.add('error');
+      statusText.textContent = '生成失败，请重试';
+      btnGenerate.disabled = false;
+      break;
+  }
+}
+
+async function generateBriefing() {
+  setStatus('loading');
+  contentDiv.innerHTML = '';
+
+  try {
+    const response = await fetch('/api/ai-briefing', { method: 'POST' });
+
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error || '请求失败');
+    }
+
+    // 检查是否是 SSE 流式响应
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('text/event-stream')) {
+      // SSE 流式读取
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let fullMarkdown = '';
+      let buffer = '';
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';  // 保留未完成的行
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                if (data.done) {
+                  fullMarkdown = data.full || fullMarkdown;
+                } else if (data.full) {
+                  fullMarkdown = data.full;
+                }
+                // 实时渲染 Markdown
+                contentDiv.innerHTML = marked.parse(fullMarkdown);
+                // 滚动到底部
+                contentDiv.scrollTop = contentDiv.scrollHeight;
+              } catch(e) { /* 忽略解析错误 */ }
+            }
+          }
+        }
+      } finally {
+        reader.cancel().catch(() => {});
+      }
+
+      // 最终渲染
+      if (fullMarkdown) {
+        contentDiv.innerHTML = marked.parse(fullMarkdown);
+      }
+    } else {
+      // 非流式：JSON 响应
+      const data = await response.json();
+      if (data.error) {
+        contentDiv.innerHTML = `<p style="color:#ff6b6b;">❌ ${data.error}</p>`;
+        setStatus('error');
+        return;
+      }
+      contentDiv.innerHTML = marked.parse(data.content || JSON.stringify(data));
+    }
+
+    setStatus('done');
+  } catch (err) {
+    console.error('AI briefing error:', err);
+    contentDiv.innerHTML = `
+      <div style="text-align:center; padding:40px;">
+        <p style="color:#ff6b6b; font-size:18px;">⚠️ 生成失败</p>
+        <p style="color:var(--text-dim); margin-top:12px;">${err.message}</p>
+        <p style="color:var(--text-dim); font-size:13px; margin-top:8px;">
+          请确保已配置 <code>DEEPSEEK_API_KEY</code> 环境变量
+        </p>
+      </div>`;
+    setStatus('error');
+  }
+}
+
+// 页面加载时自动生成（如果 API Key 已配置）
+// window.addEventListener('DOMContentLoaded', () => {
+//   generateBriefing();
+// });
+</script>
+<script src="/static/js/app.js?v=14"></script>
+
+</body>
+</html>

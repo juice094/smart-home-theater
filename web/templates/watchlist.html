@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的收藏夹 · 智能家庭影院</title>
+<link rel="preconnect" href="https://img1.doubanio.com">
+<link rel="preconnect" href="https://img2.doubanio.com">
+<link rel="preconnect" href="https://img3.doubanio.com">
+<link rel="preconnect" href="https://img9.doubanio.com">
+<link rel="stylesheet" href="/static/css/style.css?v=10">
+</head>
+<body>
+
+{% set active = 'watchlist' %}
+{% include 'header.html' %}
+
+<div class="container section">
+  <div class="section-title">📋 我的收藏夹</div>
+
+  <!-- 操作栏 -->
+  <div class="card" style="padding:12px 20px; margin-bottom:16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+    <span id="wl-stats" style="color:var(--text-secondary); font-size:0.9rem;"></span>
+    <button class="btn btn-secondary btn-sm" style="margin-left:auto;" onclick="event.stopPropagation(); AIAssistant.open('根据我的收藏推荐几部类似或延伸的电影', '/api/recommend')">✦ AI 延伸推荐</button>
+    <button class="btn btn-accent btn-sm" onclick="exportWatchlist()">📤 导出为文本</button>
+  </div>
+
+  <!-- 收藏列表 -->
+  <div id="watchlist-container">
+    <div class="spinner" style="margin:40px auto;"></div>
+  </div>
+</div>
+
+<script src="/static/js/app.js?v=14"></script>
+<script>
+(async function init() {
+  await loadWatchlist();
+  updateBadge();
+})();
+
+async function loadWatchlist() {
+  const container = document.getElementById('watchlist-container');
+  try {
+    const items = await WatchlistStore.getAll();
+    document.getElementById('wl-stats').textContent = `共 ${items.length} 部收藏影片`;
+    updateBadge();
+
+    if (!items.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="emoji">📭</div>
+          <p>收藏夹还是空的</p>
+          <p style="font-size:0.85rem;">去 <a href="/browse">电影浏览</a> 发现好片吧！</p>
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = `
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${items.map((item, i) => `
+          <div class="card" style="display:flex; align-items:center; gap:16px; padding:14px 20px;">
+            <span style="color:var(--text-dim);font-size:1.2rem;min-width:30px;">${i+1}</span>
+            <div style="flex:1;">
+              <span style="font-size:1rem;font-weight:600;color:var(--text-primary);">${Util.escape(item.movie_title)}</span>
+              <span style="color:var(--text-dim);font-size:0.8rem;margin-left:8px;">
+                添加于 ${new Date(item.added_at).toLocaleDateString('zh-CN')}
+              </span>
+            </div>
+            <button class="btn-icon remove-btn" title="移除" data-id="${item.id}" data-title="${Util.escape(item.movie_title)}">🗑️</button>
+          </div>
+        `).join('')}
+      </div>`;
+
+    container.querySelectorAll('.remove-btn').forEach(btn => {
+      btn.addEventListener('click', () => removeItem(Number(btn.dataset.id), btn.dataset.title));
+    });
+  } catch(e) {
+    container.innerHTML = `<div class="empty-state"><div class="emoji">😢</div><p>加载失败: ${e.message}</p></div>`;
+  }
+}
+
+async function removeItem(id, title) {
+  if (!confirm(`确定将「${title}」从收藏夹移除？`)) return;
+  try {
+    await API.removeFromWatchlist(id);
+    await loadWatchlist();
+  } catch(e) {
+    alert('移除失败: ' + e.message);
+  }
+}
+
+async function updateBadge() {
+  if (window.updateNavBadge) await updateNavBadge();
+}
+
+function exportWatchlist() {
+  WatchlistStore.getAll().then(items => {
+    if (!items.length) { alert('收藏夹为空'); return; }
+    const text = items.map((item, i) =>
+      `${i+1}. ${item.movie_title} (添加于 ${new Date(item.added_at).toLocaleDateString('zh-CN')})`
+    ).join('\n');
+    const blob = new Blob(['我的电影收藏夹\n' + '='.repeat(40) + '\n\n' + text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = '我的收藏夹.txt'; a.click();
+    URL.revokeObjectURL(url);
+  });
+}
+</script>
+</body>
+</html>

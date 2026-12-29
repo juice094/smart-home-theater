@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>播放 · 智能家庭影院</title>
+<link rel="stylesheet" href="/static/css/style.css?v=10">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/dplayer@1.27.1/dist/DPlayer.min.css" id="dplayer-css">
+<script>
+/* DPlayer CSS 多 CDN 回退 */
+(function() {
+  const FALLBACK_URLS = [
+    'https://lib.baomitu.com/dplayer/1.27.1/DPlayer.min.css',
+    'https://unpkg.com/dplayer@1.27.1/dist/DPlayer.min.css',
+  ];
+  const link = document.getElementById('dplayer-css');
+  link.onerror = function() {
+    if (!FALLBACK_URLS.length) return;
+    link.href = FALLBACK_URLS.shift();
+  };
+})();
+</script>
+<style>
+  :root {
+    --tv-font-base: 20px;
+    --tv-touch-min: 52px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: #0a0a0a;
+    color: #eee;
+    font-family: var(--font-ui, system-ui, -apple-system, sans-serif);
+    font-size: var(--tv-font-base);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .play-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .play-header .brand {
+    font-family: var(--font-display, Georgia, serif);
+    font-size: 26px; font-weight: 700;
+    color: var(--accent-gold, #d4a853);
+    letter-spacing: 2px;
+  }
+  .play-header .back {
+    color: #aaa; text-decoration: none; font-size: 18px;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .play-header .back:hover { color: var(--accent-gold, #d4a853); }
+
+  .play-wrap {
+    flex: 1;
+    display: flex; flex-direction: column;
+    max-width: 1600px; width: 100%; margin: 0 auto;
+    padding: 20px;
+    gap: 20px;
+  }
+
+  #player {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .play-info {
+    display: flex; gap: 24px; flex-wrap: wrap;
+  }
+  .play-info-main { flex: 1; min-width: 300px; }
+  .play-title { font-size: 28px; font-weight: 700; color: var(--accent-gold, #d4a853); margin-bottom: 10px; }
+  .play-meta { color: #aaa; font-size: 16px; margin-bottom: 14px; }
+  .play-summary { color: #bbb; line-height: 1.7; font-size: 16px; }
+
+  .play-episodes {
+    flex: 0 0 360px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 16px;
+    max-height: 360px;
+    display: flex; flex-direction: column;
+  }
+  .play-episodes h3 { font-size: 18px; margin-bottom: 12px; color: #ddd; }
+  .ep-group { margin-bottom: 14px; }
+  .ep-group-title { font-size: 15px; color: #888; margin-bottom: 8px; }
+  .ep-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ep-btn {
+    padding: 8px 14px; font-size: 14px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 6px; color: #ddd;
+    cursor: pointer; min-height: 36px;
+  }
+  .ep-btn:hover, .ep-btn.active {
+    background: rgba(212,168,83,0.2);
+    border-color: var(--accent-gold, #d4a853);
+    color: var(--accent-gold, #d4a853);
+  }
+
+  .play-source-box {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .play-source-box h3 { font-size: 18px; margin-bottom: 12px; }
+  .source-form { display: flex; gap: 10px; flex-wrap: wrap; }
+  .source-form input {
+    flex: 1; min-width: 260px;
+    padding: 12px 16px; font-size: 16px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 8px; color: #eee;
+  }
+  .source-form button {
+    padding: 12px 24px; font-size: 16px;
+    background: var(--accent-gold, #d4a853);
+    color: #111; border: none; border-radius: 8px;
+    cursor: pointer; font-weight: 600;
+  }
+  .source-form button:hover { filter: brightness(1.1); }
+
+  .status {
+    padding: 40px; text-align: center; color: #888; font-size: 16px;
+  }
+
+  @media (max-width: 900px) {
+    .play-info { flex-direction: column; }
+    .play-episodes { flex: 1; max-height: none; }
+    #player { aspect-ratio: 16 / 9; }
+  }
+</style>
+</head>
+<body>
+
+<header class="play-header">
+  <a class="back" href="/tv">← 返回大屏模式</a>
+  <div class="brand">🎬 智能家庭影院</div>
+</header>
+
+<div class="play-wrap">
+  <div id="player"></div>
+
+  <div class="play-info" id="play-info" style="display:none;">
+    <div class="play-info-main">
+      <div class="play-title" id="play-title">--</div>
+      <div class="play-meta" id="play-meta">--</div>
+      <div class="play-summary" id="play-summary">--</div>
+    </div>
+    <div class="play-episodes" id="play-episodes" style="display:none;">
+      <h3>📃 选集</h3>
+      <div id="ep-groups"></div>
+    </div>
+  </div>
+
+  <div class="play-source-box">
+    <h3>🔌 源配置</h3>
+    <p style="color:#888;font-size:14px;margin-bottom:10px;">粘贴 TVBox 配置 URL 或 JSON 文本，即可搜索并播放配置中的影片。</p>
+    <div class="source-form">
+      <select id="source-select" onchange="if(this.value){document.getElementById('source-url').value=this.value;}" style="padding:12px 16px;font-size:16px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:8px;color:#eee;min-width:200px;">
+        <option value="">🌐 选择社区源…</option>
+      </select>
+      <input type="text" id="source-url" placeholder="TVBox 配置 URL">
+      <button onclick="loadSourceFromUrl()">加载配置</button>
+    </div>
+    <div class="source-form" style="margin-top:10px;">
+      <input type="text" id="source-search" placeholder="在已配置源中搜索影片">
+      <button onclick="searchSource()">搜索</button>
+    </div>
+    <div id="source-status" style="margin-top:10px;font-size:14px;color:#888;"></div>
+  </div>
+
+  <div id="search-results" style="display:none;">
+    <h3 style="font-size:18px;margin:10px 0 12px;">🔍 搜索结果</h3>
+    <div id="search-list" class="ep-list"></div>
+  </div>
+</div>
+
+<script id="hls-js" src="https://cdn.jsdelivr.net/npm/hls.js@1.5.8/dist/hls.min.js"></script>
+<script id="dplayer-js" src="https://cdn.jsdelivr.net/npm/dplayer@1.27.1/dist/DPlayer.min.js"></script>
+<script>
+/* HLS.js / DPlayer CDN 多源回退 */
+(function() {
+  var FALLBACKS = [
+    { host: 'lib.baomitu.com', hls: 'https://lib.baomitu.com/hls.js/1.5.8/hls.min.js', dp: 'https://lib.baomitu.com/dplayer/1.27.1/DPlayer.min.js' },
+    { host: 'unpkg.com', hls: 'https://unpkg.com/hls.js@1.5.8/dist/hls.min.js', dp: 'https://unpkg.com/dplayer@1.27.1/dist/DPlayer.min.js' },
+  ];
+  var hlsLoaded = false, dpLoaded = false;
+  function checkLoaded() {
+    hlsLoaded = typeof Hls !== 'undefined';
+    dpLoaded = typeof DPlayer !== 'undefined';
+    if (!hlsLoaded && !dpLoaded && FALLBACKS.length) {
+      var fb = FALLBACKS.shift();
+      console.log('[Player] CDN fallback -> ' + fb.host);
+      var hlsTag = document.getElementById('hls-js');
+      var dpTag = document.getElementById('dplayer-js');
+      if (hlsTag) { hlsTag.src = fb.hls; }
+      if (dpTag) { dpTag.src = fb.dp; }
+    }
+  }
+  document.getElementById('hls-js').addEventListener('error', checkLoaded);
+  document.getElementById('dplayer-js').addEventListener('error', checkLoaded);
+})();
+</script>
+<script src="/static/js/app.js?v=14"></script>
+<script src="/static/js/player.js?v=10"></script>
+<script>
+const qs = new URLSearchParams(location.search);
+let dp = null;
+let currentDetail = null;
+let currentEpisodes = [];
+
+function status(msg) {
+  document.getElementById('source-status').textContent = msg;
+}
+
+function initDPlayer(url) {
+  if (typeof DPlayer === 'undefined') {
+    document.getElementById('player').innerHTML = '<div class="status">播放器加载失败，请检查网络后刷新页面。</div>';
+    return;
+  }
+  if (dp) { dp.destroy(); }
+  const isHls = url.includes('.m3u8') || url.includes('hls');
+  dp = new DPlayer({
+    container: document.getElementById('player'),
+    video: {
+      url: url,
+      type: isHls ? 'hls' : 'auto',
+      customType: {
+        hls: function(video, player) {
+          if (Hls.isSupported()) {
+            const hls = new Hls();
+            hls.loadSource(video.src);
+            hls.attachMedia(video);
+          } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = video.src;
+          }
+        }
+      }
+    },
+    autoplay: true,
+    lang: 'zh-cn',
+    screenshot: false,
+    theme: '#d4a853'
+  });
+}
+
+async function playDirectUrl(url) {
+  if (!url) return;
+  initDPlayer(url);
+}
+
+async function loadTvboxDetail(source, vodId) {
+  const r = await fetch(`/api/tvbox/detail?source=${encodeURIComponent(source)}&vod_id=${encodeURIComponent(vodId)}`);
+  const j = await r.json();
+  if (!j.data) {
+    status('获取详情失败：' + (j.error || '无数据'));
+    return;
+  }
+  currentDetail = j.data;
+  renderDetail(j.data);
+}
+
+function renderDetail(data) {
+  document.getElementById('play-info').style.display = 'flex';
+  document.getElementById('play-title').textContent = data.vod_name || data.name || '未知影片';
+  document.getElementById('play-meta').textContent = [
+    data.vod_year && `📅 ${data.vod_year}`,
+    data.vod_area && `🌍 ${data.vod_area}`,
+    data.vod_class && `🏷️ ${data.vod_class}`,
+    data.vod_remarks && `💬 ${data.vod_remarks}`
+  ].filter(Boolean).join(' · ') || '暂无元数据';
+  document.getElementById('play-summary').textContent = data.vod_blurb || data.vod_content || '';
+
+  currentEpisodes = data._episodes || [];
+  const groupsEl = document.getElementById('ep-groups');
+  if (!currentEpisodes.length) {
+    document.getElementById('play-episodes').style.display = 'none';
+    return;
+  }
+  document.getElementById('play-episodes').style.display = 'flex';
+  groupsEl.innerHTML = currentEpisodes.map((g, gi) => `
+    <div class="ep-group">
+      <div class="ep-group-title">${Util.escape(g.flag)}</div>
+      <div class="ep-list">
+        ${g.list.map((ep, ei) => `
+          <button class="ep-btn" data-gi="${gi}" data-ei="${ei}">${Util.escape(ep.name)}</button>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+  groupsEl.querySelectorAll('.ep-btn').forEach(btn => {
+    btn.addEventListener('click', () => playEpisode(parseInt(btn.dataset.gi), parseInt(btn.dataset.ei)));
+  });
+}
+
+async function playEpisode(gi, ei) {
+  const ep = currentEpisodes[gi]?.list[ei];
+  if (!ep || !ep.url) return;
+  document.querySelectorAll('.ep-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.querySelector(`.ep-btn[data-gi="${gi}"][data-ei="${ei}"]`);
+  if (btn) btn.classList.add('active');
+
+  const url = ep.url;
+  if (url.match(/https?:.*\.(m3u8|mp4)(\?.*)?$/i)) {
+    initDPlayer(url);
+    return;
+  }
+  // 需要解析的播放页
+  status('正在解析播放地址...');
+  const r = await fetch(`/api/tvbox/resolve?url=${encodeURIComponent(url)}`);
+  const j = await r.json();
+  if (j.url) {
+    status('解析成功');
+    initDPlayer(j.url);
+  } else {
+    status('解析失败，尝试直接打开原始链接');
+    initDPlayer(url);
+  }
+}
+
+async function loadSourceFromUrl() {
+  const url = document.getElementById('source-url').value.trim();
+  if (!url) return;
+  status('正在加载配置...');
+  const r = await fetch('/api/tvbox/config', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({url})
+  });
+  const j = await r.json();
+  if (!r.ok) {
+    status('配置加载失败：' + (j.error || '未知错误'));
+    return;
+  }
+  status(`配置加载成功：${j.source_count} 个源，其中 ${j.cms_searchable} 个可搜索`);
+}
+
+async function searchSource() {
+  const q = document.getElementById('source-search').value.trim();
+  if (!q) return;
+  status('正在搜索...');
+  const r = await fetch(`/api/tvbox/search?q=${encodeURIComponent(q)}`);
+  const j = await r.json();
+  if (!r.ok) {
+    status('搜索失败：' + (j.error || '未知错误'));
+    return;
+  }
+  status(`搜索完成，找到 ${j.results.length} 条结果`);
+  const list = document.getElementById('search-list');
+  const wrap = document.getElementById('search-results');
+  if (!j.results.length) {
+    wrap.style.display = 'none';
+    return;
+  }
+  wrap.style.display = 'block';
+  list.innerHTML = j.results.map(item => `
+    <button class="ep-btn" data-source="${Util.escape(item._source_key)}" data-vod="${Util.escape(item.vod_id || '')}" style="flex:0 0 auto;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+      ${Util.escape(item.vod_name || item.name || '未知')}
+      <span style="color:#888;font-size:12px;"> · ${Util.escape(item._source_name)}</span>
+    </button>
+  `).join('');
+  list.querySelectorAll('.ep-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const src = btn.dataset.source;
+      const vod = btn.dataset.vod;
+      if (src && vod) loadTvboxDetail(src, vod);
+    });
+  });
+}
+
+async function loadCommunitySources() {
+  try {
+    const r = await fetch('/api/tvbox/community-sources');
+    const j = await r.json();
+    const sel = document.getElementById('source-select');
+    sel.innerHTML = '<option value="">🌐 选择社区源…</option>' +
+      j.sources.map(s => `<option value="${Util.escape(s.url)}">${Util.escape(s.name)}</option>`).join('');
+  } catch(e) { console.error(e); }
+}
+
+// 入口：URL 参数驱动
+async function boot() {
+  const directUrl = qs.get('url');
+  const source = qs.get('source');
+  const vodId = qs.get('vod_id');
+  const title = qs.get('title');
+
+  if (directUrl) {
+    playDirectUrl(directUrl);
+  } else if (source && vodId) {
+    await loadTvboxDetail(source, vodId);
+  } else if (title) {
+    // 通过片名自动搜索并加载第一个结果
+    status('正在准备播放源…');
+    const ok = await PlayHub.ensureSourceLoaded();
+    if (!ok) {
+      document.getElementById('player').innerHTML = `<div class="status">播放源加载失败，请手动加载 TVBox 配置。</div>`;
+      return;
+    }
+    status('正在搜索影片…');
+    try {
+      const r = await fetch(`/api/tvbox/search?q=${encodeURIComponent(title)}`);
+      const j = await r.json();
+      if (r.ok && j.results && j.results.length) {
+        const first = j.results[0];
+        document.getElementById('source-search').value = title;
+        await loadTvboxDetail(first._source_key, first.vod_id || '');
+      } else {
+        document.getElementById('player').innerHTML = `
+          <div class="status">未找到「${Util.escape(title)}」的播放源，请在下方搜索其他影片。</div>`;
+      }
+    } catch(e) {
+      document.getElementById('player').innerHTML = `<div class="status">搜索失败: ${e.message}</div>`;
+    }
+  } else {
+    document.getElementById('player').innerHTML = `
+      <div class="status">
+        未指定播放地址。<br>
+        请在下方加载 TVBox 源并搜索影片，或携带 ?url=直链 / ?title=片名 访问。
+      </div>`;
+  }
+
+  // 预加载已有配置状态
+  try {
+    const cfg = await (await fetch('/api/tvbox/config')).json();
+    if (cfg.loaded) {
+      status(`已加载 ${cfg.source_count} 个源，${cfg.cms_searchable} 个可搜索`);
+    }
+  } catch(e) {}
+  loadCommunitySources();
+}
+
+boot();
+</script>
+</body>
+</html>

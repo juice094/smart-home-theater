@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能家庭影院 · Smart Home Theater</title>
+<script>
+/* CDN 多级回退加载器 */
+function loadScript(urls, callback) {
+  if (!urls.length) { if(callback)callback(new Error('All CDNs failed')); return; }
+  var s = document.createElement('script');
+  s.src = urls[0];
+  s.async = true;
+  s.onload = function() { if(callback)callback(null); };
+  s.onerror = function() { loadScript(urls.slice(1), callback); };
+  document.head.appendChild(s);
+}
+
+/* 按需加载 ECharts + WordCloud */
+function loadChartLibs(callback) {
+  if (window.__chartLibsLoading) return;
+  window.__chartLibsLoading = true;
+  loadScript([
+    'https://cdn.bootcdn.net/ajax/libs/echarts/5.5.0/echarts.min.js',
+    'https://lib.baomitu.com/echarts/5.5.0/echarts.min.js',
+    'https://unpkg.com/echarts@5.5.0/dist/echarts.min.js',
+  ], function(err) {
+    if (err) { console.warn('ECharts 加载失败'); if(callback)callback(err); return; }
+    loadScript([
+      'https://cdn.bootcdn.net/ajax/libs/echarts-wordcloud/2.1.0/echarts-wordcloud.min.js',
+      'https://unpkg.com/echarts-wordcloud@2.1.0/dist/echarts-wordcloud.min.js',
+    ], function(err2) {
+      if (err2) console.warn('WordCloud 加载失败');
+      window.__chartLibsReady = true;
+      if(callback)callback(null);
+    });
+  });
+}
+
+/* 按需加载 marked */
+function loadMarked(callback) {
+  if (window.marked) { if(callback)callback(null); return; }
+  loadScript([
+    'https://cdn.bootcdn.net/ajax/libs/marked/11.1.1/marked.min.js',
+    'https://lib.baomitu.com/marked/11.1.1/marked.min.js',
+    'https://unpkg.com/marked@11.1.1/marked.min.js',
+  ], function(err) {
+    if (err) console.warn('Marked 加载失败');
+    if(callback)callback(err);
+  });
+}
+</script>
+<link rel="preconnect" href="https://img1.doubanio.com">
+<link rel="preconnect" href="https://img2.doubanio.com">
+<link rel="preconnect" href="https://img3.doubanio.com">
+<link rel="preconnect" href="https://img9.doubanio.com">
+<link rel="dns-prefetch" href="https://cdn.bootcdn.net">
+<link rel="stylesheet" href="/static/css/style.css?v=10">
+<link rel="stylesheet" href="/static/css/cinema.css?v=10">
+<style>
+  /* 首页特有样式 */
+  .hero-section {
+    text-align: center; padding: 40px 20px 30px;
+    position: relative;
+  }
+  .hero-title {
+    font-family: var(--font-display);
+    font-size: 2.4rem; font-weight: 700;
+    background: linear-gradient(135deg, #d4a853, #f0d080, #e8c97a);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    letter-spacing: 3px; margin-bottom: 8px;
+  }
+  .hero-subtitle {
+    font-size: 0.95rem; color: var(--text-dim); letter-spacing: 3px;
+  }
+
+  /* Tonight's Pick */
+  .tonight-pick {
+    max-width: 700px; margin: 20px auto;
+    padding: 32px; text-align: center;
+    border: 2px solid var(--border-gold);
+    border-radius: var(--radius-xl);
+    background: linear-gradient(135deg, rgba(212,168,83,0.08), rgba(192,57,43,0.04));
+    box-shadow: 0 8px 40px rgba(212,168,83,0.08);
+    transition: all 0.5s;
+    cursor: pointer;
+    position: relative; overflow: hidden;
+  }
+  .tonight-pick:hover {
+    border-color: var(--accent-gold);
+    box-shadow: 0 12px 48px rgba(212,168,83,0.15);
+  }
+  .tonight-pick .pick-label {
+    font-size: 0.85rem; color: var(--text-dim); letter-spacing: 3px;
+    text-transform: uppercase; margin-bottom: 12px;
+  }
+  .tonight-pick .pick-title {
+    font-family: var(--font-display);
+    font-size: 2rem; font-weight: 700;
+    color: var(--accent-gold); margin-bottom: 8px;
+  }
+  .tonight-pick .pick-meta {
+    font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 6px;
+  }
+  .tonight-pick .pick-summary {
+    font-size: 0.9rem; color: var(--text-dim);
+    max-width: 500px; margin: 12px auto;
+  }
+  .tonight-pick .shuffle-btn {
+    margin-top: 16px;
+  }
+  .tonight-pick .pick-filter-chips {
+    display: flex; justify-content: center; flex-wrap: wrap; gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .card-play-btn {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(212,168,83,0.9);
+    color: #111;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    opacity: 0;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 5;
+  }
+  .movie-card:hover .card-play-btn {
+    opacity: 1;
+  }
+  .card-play-btn:hover {
+    transform: scale(1.1);
+    background: #e8c97a;
+  }
+
+  /* 快捷导航 */
+  .quick-nav {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 16px; max-width: 900px; margin: 16px auto 0;
+  }
+  .quick-nav-card {
+    padding: 24px; text-align: center; text-decoration: none;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card);
+    transition: all 0.3s;
+  }
+  .quick-nav-card:hover {
+    border-color: var(--border-gold);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-glow);
+  }
+  .quick-nav-card .icon { font-size: 2rem; margin-bottom: 8px; }
+  .quick-nav-card .label { font-size: 0.95rem; color: var(--text-primary); font-weight: 600; }
+  .quick-nav-card .desc { font-size: 0.78rem; color: var(--text-dim); margin-top: 4px; }
+
+  /* 统计条 */
+  .stats-bar {
+    display: flex; justify-content: center; gap: 40px;
+    padding: 16px 0; max-width: 900px; margin: 0 auto;
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .stat-item { text-align: center; }
+  .stat-value {
+    font-family: var(--font-display); font-size: 1.5rem; font-weight: 700;
+    color: var(--accent-gold);
+  }
+  .stat-label { font-size: 0.75rem; color: var(--text-dim); }
+
+  /* AI 推荐区 */
+  .ai-section {
+    max-width: 900px; margin: 24px auto;
+  }
+
+  /* 数据探索折叠区 */
+  .explore-toggle {
+    cursor: pointer; user-select: none;
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 20px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    margin-bottom: 12px;
+    transition: all 0.2s;
+  }
+  .explore-toggle:hover { border-color: var(--border-gold); }
+  .explore-toggle .arrow { transition: transform 0.3s; font-size: 0.8rem; }
+  .explore-toggle.open .arrow { transform: rotate(90deg); }
+
+  .explore-panel { display: none; }
+  .explore-panel.open { display: block; }
+
+  .chart-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+  }
+  .chart-card {
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md); padding: 16px;
+  }
+  .chart-card.wide { grid-column: span 2; }
+  .chart-card h3 {
+    font-size: 0.9rem; font-weight: 600; color: var(--accent-gold);
+    margin-bottom: 8px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .chart-card h3::before { content: '▌'; margin-right: 6px; }
+  .chart-inner { width: 100%; height: 280px; }
+
+  /* 统一区块标题 */
+  .section-header {
+    display: flex; align-items: center; justify-content: space-between;
+    max-width: 900px; margin: 36px auto 14px;
+  }
+  .section-title {
+    font-family: var(--font-display); font-size: 1.25rem; font-weight: 600;
+    color: var(--accent-gold); letter-spacing: 1px;
+  }
+  .section-subtitle { color: var(--text-dim); font-size: 0.82rem; }
+
+  /* AI 工具区 */
+  .ai-hub {
+    max-width: 900px; margin: 0 auto 28px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  }
+  .ai-hub-card {
+    background: var(--bg-card); border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md); padding: 22px;
+  }
+  .ai-hub-card h3 { color: var(--accent-gold); margin-bottom: 10px; font-size: 1.05rem; }
+  .ai-hub-card p { color: var(--text-dim); font-size: 0.85rem; margin-bottom: 14px; line-height: 1.6; }
+
+  /* 精选卡片增强 */
+  .featured-section { max-width: 900px; margin: 0 auto 28px; }
+
+  @media (max-width: 768px) {
+    .ai-hub { grid-template-columns: 1fr; }
+    .section-header { padding: 0 16px; }
+  }
+
+  @media (max-width: 900px) {
+    .chart-grid { grid-template-columns: 1fr 1fr; }
+    .chart-card.wide { grid-column: span 1; }
+    .quick-nav { grid-template-columns: 1fr; }
+    .stats-bar { gap: 20px; flex-wrap: wrap; }
+  }
+  @media (max-width: 600px) {
+    .chart-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+{% set active = 'home' %}
+{% include 'header.html' %}
+
+<div class="container">
+
+  <!-- 影院感 Hero：今晚推荐 -->
+  <section class="cinema-hero" id="cinema-hero" tabindex="0">
+    <div class="cinema-hero-bg" id="hero-bg"></div>
+    <div class="cinema-hero-overlay"></div>
+    <div class="cinema-hero-content">
+      <div class="hero-poster-wrap" id="hero-poster" style="display:none;">
+        <img id="hero-poster-img" src="" alt="" style="width:220px;height:320px;object-fit:cover;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,0.7);">
+      </div>
+      <div style="max-width: 700px;">
+        <div id="hero-pretitle" style="color: var(--accent-gold, #d4a853); font-size: 14px; letter-spacing: 3px; margin-bottom: 10px; text-transform: uppercase;">🎲 今晚推荐</div>
+        <h1 class="cinema-hero-title" id="hero-title">点击发现好片</h1>
+        <div class="cinema-hero-meta" id="hero-meta"></div>
+        <div class="cinema-hero-summary" id="hero-summary">随机挑选一部高分电影，开启今晚的观影之旅。</div>
+        <div class="cinema-hero-actions">
+          <button class="cinema-btn-play focusable" id="hero-play-btn" onclick="playCurrentPick()" style="display:none;">▶ 立即播放</button>
+          <button class="cinema-btn-ghost focusable" id="hero-reshuffle-btn" onclick="pickRandomMovie()">🎲 换一部</button>
+          <button class="cinema-btn-ghost focusable" onclick="event.stopPropagation(); AIAssistant.open('根据我的口味推荐几部今晚适合看的电影', '/api/recommend')">✦ AI 猜我想看</button>
+          <a class="cinema-btn-ghost focusable" id="hero-detail-btn" href="/movie" style="display:none;">📊 数据名片</a>
+        </div>
+        <div style="margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap;">
+          <span class="tag active hero-genre-chip" data-genre="" onclick="setPickFilter(event, '', this)">全部</span>
+          <span class="tag hero-genre-chip" data-genre="剧情" onclick="setPickFilter(event, '剧情', this)">剧情</span>
+          <span class="tag hero-genre-chip" data-genre="喜剧" onclick="setPickFilter(event, '喜剧', this)">喜剧</span>
+          <span class="tag hero-genre-chip" data-genre="科幻" onclick="setPickFilter(event, '科幻', this)">科幻</span>
+          <span class="tag hero-genre-chip" data-genre="动画" onclick="setPickFilter(event, '动画', this)">动画</span>
+          <span class="tag hero-genre-chip" data-genre="悬疑" onclick="setPickFilter(event, '悬疑', this)">悬疑</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 统计条 -->
+  <div class="stats-bar" id="stats-bar">
+    <div class="stat-item"><div class="stat-value">--</div><div class="stat-label">📊 收录电影</div></div>
+    <div class="stat-item"><div class="stat-value">--</div><div class="stat-label">⭐ 平均评分</div></div>
+    <div class="stat-item"><div class="stat-value">--</div><div class="stat-label">🌍 覆盖国家</div></div>
+    <div class="stat-item"><div class="stat-value">--</div><div class="stat-label">🎬 电影类型</div></div>
+  </div>
+
+  <!-- 高分精选行 -->
+  <section class="cinema-row">
+    <div class="cinema-row-header">
+      <div class="cinema-row-title">⭐ 高分精选</div>
+      <a href="/browse?sort_by=rating&order=desc" class="cinema-row-more">查看全部 →</a>
+    </div>
+    <div class="cinema-scroll-wrap">
+      <button class="cinema-scroll-arrow left focusable" aria-label="向左滚动" onclick="scrollRow('featured-row', -1)">‹</button>
+      <div class="cinema-scroll" id="featured-row"></div>
+      <button class="cinema-scroll-arrow right focusable" aria-label="向右滚动" onclick="scrollRow('featured-row', 1)">›</button>
+    </div>
+  </section>
+
+  <!-- 近期佳片行 -->
+  <section class="cinema-row">
+    <div class="cinema-row-header">
+      <div class="cinema-row-title">🆕 近期佳片</div>
+      <a href="/browse?sort_by=year&order=desc" class="cinema-row-more">查看全部 →</a>
+    </div>
+    <div class="cinema-scroll-wrap">
+      <button class="cinema-scroll-arrow left focusable" aria-label="向左滚动" onclick="scrollRow('recent-row', -1)">‹</button>
+      <div class="cinema-scroll" id="recent-row"></div>
+      <button class="cinema-scroll-arrow right focusable" aria-label="向右滚动" onclick="scrollRow('recent-row', 1)">›</button>
+    </div>
+  </section>
+
+  <!-- 剧情佳片行 -->
+  <section class="cinema-row">
+    <div class="cinema-row-header">
+      <div class="cinema-row-title">🎭 剧情精选</div>
+      <a href="/browse?genre=剧情" class="cinema-row-more">查看全部 →</a>
+    </div>
+    <div class="cinema-scroll-wrap">
+      <button class="cinema-scroll-arrow left focusable" aria-label="向左滚动" onclick="scrollRow('drama-row', -1)">‹</button>
+      <div class="cinema-scroll" id="drama-row"></div>
+      <button class="cinema-scroll-arrow right focusable" aria-label="向右滚动" onclick="scrollRow('drama-row', 1)">›</button>
+    </div>
+  </section>
+
+  <!-- AI 工具区 -->
+  <div id="ai-hub" class="section-header">
+    <div>
+      <div class="section-title">🤖 AI 助手</div>
+      <div class="section-subtitle">用自然语言描述想看的内容，或生成个性化推荐</div>
+    </div>
+  </div>
+  <div class="ai-hub">
+    <div class="ai-hub-card">
+      <h3>🎯 模糊找片</h3>
+      <p>输入场景、情绪或主题，AI 从片库中找出最匹配的电影。</p>
+      <div style="display:flex;gap:10px;">
+        <input type="text" id="smart-query" placeholder="比如：治愈系、关于成长、适合雨天一个人看…"
+          style="flex:1;padding:12px 16px;background:rgba(255,255,255,0.05);border:1px solid var(--border-subtle);
+                 border-radius:var(--radius-md);color:var(--text-primary);font-size:0.9rem;outline:none;">
+        <button class="btn btn-primary" onclick="generateSmartRecommend()" style="padding:0 18px;">查找</button>
+      </div>
+    </div>
+    <div class="ai-hub-card">
+      <h3>✨ 个性化推荐</h3>
+      <p>基于你的收藏、浏览和画像，生成专属观影推荐。</p>
+      <button class="btn btn-primary" onclick="generateAIRecommendation()" style="width:100%;">
+        生成 AI 推荐
+      </button>
+    </div>
+  </div>
+
+  <!-- Smart Recommend Result -->
+  <div class="ai-section" id="smart-section" style="display:none;max-width:900px;margin:0 auto 28px;">
+    <div class="section-title">🎯 AI 模糊推荐结果</div>
+    <div class="card" id="smart-result" style="min-height:120px;padding:24px;line-height:1.85;">
+      <div style="text-align:center;color:var(--text-dim);">输入描述，让 AI 帮你找片</div>
+    </div>
+  </div>
+
+  <!-- AI 推荐结果 -->
+  <div class="ai-section" id="ai-section" style="display:none;max-width:900px;margin:0 auto 28px;">
+    <div class="section-title">🤖 AI 为你推荐</div>
+    <div class="card" id="ai-result" style="min-height:120px; padding:24px; line-height:1.85;">
+      <div style="text-align:center; color:var(--text-dim);">点击上方「AI 推荐」生成个性化推荐</div>
+    </div>
+  </div>
+
+  <!-- User Profile -->
+  <div class="container" id="profile-section" style="display:none;max-width:900px;margin:0 auto 24px;">
+    <div class="explore-toggle" onclick="toggleProfile()">
+      <span class="arrow" id="profile-arrow">▶</span>
+      <span style="font-family:var(--font-display);font-weight:600;">👤 我的观影画像</span>
+      <span style="color:var(--text-dim);font-size:0.8rem;">（AI 根据你的查询自动学习）</span>
+    </div>
+    <div class="explore-panel" id="profile-panel" style="display:none;">
+      <div class="card" id="profile-content" style="padding:20px;">
+        <div style="text-align:center;color:var(--text-dim);">暂无画像</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 数据探索入口 -->
+<div class="container" style="margin-top: 32px; padding-bottom: 40px;">
+  <a href="/dashboard" class="explore-toggle" style="text-decoration:none; color:inherit; display:block;">
+    <span style="font-family:var(--font-display); font-weight:600;">📈 数据探索 · Data Explorer</span>
+    <span style="color:var(--text-dim);font-size:0.8rem;">前往可视化大屏 →</span>
+  </a>
+</div>
+
+<script src="/static/js/app.js?v=14"></script>
+<script src="/static/js/player.js?v=10"></script>
+<script>
+// ============================================================
+// 状态
+// ============================================================
+let pickGenre = '';
+
+// ============================================================
+// 初始化
+// ============================================================
+(async function init() {
+  await loadStats();
+  await loadRows();
+  pickRandomMovie();  // 页面加载时自动推荐
+  updateWatchlistBadge();
+  setInterval(updateWatchlistBadge, 30000);
+})();
+
+async function loadStats() {
+  try {
+    const data = await API.getSummary();
+    document.querySelector('#stats-bar').innerHTML = `
+      <div class="stat-item"><div class="stat-value">${data.total_movies}</div><div class="stat-label">📊 收录电影</div></div>
+      <div class="stat-item"><div class="stat-value">${data.avg_rating}</div><div class="stat-label">⭐ 平均评分</div></div>
+      <div class="stat-item"><div class="stat-value">${data.country_count}</div><div class="stat-label">🌍 覆盖国家</div></div>
+      <div class="stat-item"><div class="stat-value">${data.genre_count}</div><div class="stat-label">🎬 电影类型</div></div>`;
+  } catch(e) { console.error('loadStats:', e); }
+}
+
+function scrollRow(rowId, direction) {
+  const row = document.getElementById(rowId);
+  if (!row) return;
+  const card = row.querySelector('.cinema-card');
+  const step = card ? card.offsetWidth + 16 : 300;
+  row.scrollBy({ left: direction * step * 3, behavior: 'smooth' });
+}
+
+function renderCinemaCard(m, size = 'size-md') {
+  const genres = (m['类型']||'').split('/').filter(Boolean).slice(0, 2);
+  const country = (m['制片国家']||'').split('/')[0] || '';
+  const cover = m['封面URL'] || '';
+  return `
+  <div class="cinema-card ${size} focusable" tabindex="0" data-id="${m._id}" data-title="${Util.escape(m['片名'])}">
+    <a href="/movie?id=${m._id}" class="cinema-card-poster" style="text-decoration:none;color:inherit;display:block;">
+      ${cover ? `<img src="/api/proxy-image?url=${encodeURIComponent(cover)}" data-direct="${Util.escapeJs(cover)}" loading="lazy" decoding="async" alt="" onerror="Util.handlePosterError(this)">` : '🎬'}
+      <div class="cinema-card-rating">⭐ ${m['评分']}</div>
+    </a>
+    <div class="cinema-card-body">
+      <div class="cinema-card-title" title="${Util.escape(m['片名'])}">${Util.escape(m['片名'])}</div>
+      <div class="cinema-card-meta">${m['年份']||''} · ${country ? Util.escape(country) : ''} · ${genres.map(g => Util.escape(g)).join('/')}</div>
+    </div>
+    <button class="cinema-card-play" title="播放" onclick="event.stopPropagation(); PlayHub.playMovie('${Util.escapeJs(m['片名'])}')">▶</button>
+  </div>`;
+}
+
+async function loadRows() {
+  try {
+    const [topRated, recent, drama] = await Promise.all([
+      API.fetchMovies({ sort_by: 'rating', order: 'desc', per_page: 12 }),
+      API.fetchMovies({ sort_by: 'year', order: 'desc', per_page: 12 }),
+      API.fetchMovies({ genre: '剧情', sort_by: 'rating', order: 'desc', per_page: 12 }),
+    ]);
+    document.getElementById('featured-row').innerHTML = topRated.data.map(m => renderCinemaCard(m, 'size-md')).join('');
+    document.getElementById('recent-row').innerHTML = recent.data.map(m => renderCinemaCard(m, 'size-md')).join('');
+    document.getElementById('drama-row').innerHTML = drama.data.map(m => renderCinemaCard(m, 'size-md')).join('');
+  } catch(e) { console.error('loadRows:', e); }
+}
+
+// ============================================================
+// Tonight's Pick / Hero
+// ============================================================
+function setPickFilter(e, genre, el) {
+  e.stopPropagation();
+  pickGenre = genre;
+  document.querySelectorAll('.hero-genre-chip').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  pickRandomMovie();
+}
+
+function scrollToAIHub() {
+  document.getElementById('ai-hub').scrollIntoView({ behavior: 'smooth' });
+}
+
+let currentPick = null;
+let pickLoading = false;
+
+async function pickRandomMovie() {
+  if (pickLoading) return;  // 防重复点击
+  pickLoading = true;
+  const reshuffleBtn = document.getElementById('hero-reshuffle-btn');
+  if (reshuffleBtn) reshuffleBtn.disabled = true;
+
+  try {
+    const params = {};
+    if (pickGenre) params.genre = pickGenre;
+    const m = await API.randomMovie(params);
+    currentPick = m;
+    const genres = (m['类型']||'').split('/').filter(Boolean);
+    const countries = (m['制片国家']||'').split('/').filter(Boolean);
+    const cover = m['封面URL'] || '';
+
+    document.getElementById('hero-title').textContent = m['片名'];
+    document.getElementById('hero-meta').innerHTML = `
+      <span>⭐ ${m['评分']} / 10</span>
+      <span>📅 ${m['年份']||'?'}</span>
+      <span>🌍 ${countries[0] || '?'}</span>
+      <span>⏱️ ${m['片长']||'?'}</span>
+      <span>${genres.map(g => Util.escape(g)).join(' · ')}</span>`;
+    document.getElementById('hero-summary').textContent = Util.truncate(m['简介']||m['短评']||'', 180);
+    // 背景用高分海报，避免小图放大后过度模糊；竖版转横版取上半部主体
+    const bgCover = cover && window.Util ? Util.posterUrl(cover, 'l') : cover;
+    const posterCover = cover && window.Util ? Util.posterUrl(cover, 'm') : cover;
+    document.getElementById('hero-bg').style.backgroundImage = bgCover ? `url('/api/proxy-image?url=${encodeURIComponent(bgCover)}')` : 'none';
+
+    const posterWrap = document.getElementById('hero-poster');
+    const posterImg = document.getElementById('hero-poster-img');
+    if (cover) {
+      posterWrap.style.display = 'block';
+      posterImg.src = `/api/proxy-image?url=${encodeURIComponent(posterCover)}`;
+      posterImg.dataset.direct = posterCover;
+      posterImg.onerror = function() {
+        if (this.dataset.direct && this.src.indexOf('/api/proxy-image') === 0) {
+          this.src = this.dataset.direct;
+          this.referrerPolicy = 'no-referrer';
+        }
+      };
+    } else {
+      posterWrap.style.display = 'none';
+    }
+
+    document.getElementById('hero-play-btn').style.display = 'inline-flex';
+    const detailBtn = document.getElementById('hero-detail-btn');
+    detailBtn.style.display = 'inline-flex';
+    detailBtn.href = `/movie?id=${m._id}`;
+  } catch(e) {
+    document.getElementById('hero-title').textContent = '推荐失败，请重试';
+  } finally {
+    pickLoading = false;
+    const btn = document.getElementById('hero-reshuffle-btn');
+    if (btn) btn.disabled = false;
+  }
+}
+
+function playCurrentPick() {
+  if (currentPick && currentPick['片名']) {
+    PlayHub.playMovie(currentPick['片名']);
+  }
+}
+
+// ============================================================
+// AI 推荐
+// ============================================================
+async function generateAIRecommendation() {
+  const section = document.getElementById('ai-section');
+  const result = document.getElementById('ai-result');
+  section.style.display = 'block';
+  result.innerHTML = '<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:var(--text-dim);">AI 正在分析片库和你的偏好…</p>';
+  setTimeout(() => section.scrollIntoView({ behavior: 'smooth' }), 100);
+  await new Promise(resolve => loadMarked(() => resolve()));
+
+  try {
+    const resp = await API.getAIRecommendation();
+    const contentType = resp.headers.get('content-type') || '';
+
+    if (contentType.includes('text/event-stream')) {
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '', fullMarkdown = '';
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                if (data.full) fullMarkdown = data.full;
+                result.innerHTML = marked.parse(fullMarkdown);
+                result.scrollTop = result.scrollHeight;
+              } catch(e) {}
+            }
+          }
+        }
+      } finally {
+        reader.cancel().catch(() => {});
+      }
+    } else {
+      const data = await resp.json();
+      result.innerHTML = `<p style="color:var(--accent-red-light);">${data.error || '推荐失败'}</p>`;
+    }
+  } catch(e) {
+    result.innerHTML = `<p style="color:var(--accent-red-light);">AI 推荐失败: ${e.message}</p>`;
+  }
+}
+
+// ============================================================
+// 模糊找片
+// ============================================================
+async function generateSmartRecommend() {
+  const input = document.getElementById('smart-query');
+  const query = input.value.trim();
+  if (!query) return;
+
+  const section = document.getElementById('smart-section');
+  const result = document.getElementById('smart-result');
+  section.style.display = 'block';
+  result.innerHTML = '<div class="spinner" style="margin:20px auto;"></div><p style="text-align:center;color:var(--text-dim);">AI 正在理解你的描述…</p>';
+  section.scrollIntoView({ behavior: 'smooth' });
+  await new Promise(resolve => loadMarked(() => resolve()));
+
+  try {
+    const resp = await API.smartRecommend(query);
+    const contentType = resp.headers.get('content-type') || '';
+
+    if (contentType.includes('text/event-stream')) {
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '', fullMarkdown = '';
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                if (data.full) fullMarkdown = data.full;
+                result.innerHTML = marked.parse(fullMarkdown);
+                result.scrollTop = result.scrollHeight;
+              } catch(e) {}
+            }
+          }
+        }
+      } finally {
+        reader.cancel().catch(() => {});
+      }
+      // 刷新画像显示
+      loadUserProfile();
+    } else {
+      const data = await resp.json();
+      result.innerHTML = `<p style="color:var(--accent-red-light);">${data.error || '推荐失败'}</p>`;
+    }
+  } catch(e) {
+    result.innerHTML = `<p style="color:var(--accent-red-light);">模糊找片失败: ${e.message}</p>`;
+  }
+}
+
+// 回车触发模糊找片
+document.addEventListener('DOMContentLoaded', () => {
+  const input = document.getElementById('smart-query');
+  if (input) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') generateSmartRecommend();
+    });
+  }
+  loadUserProfile();
+});
+
+// ============================================================
+// 用户画像
+// ============================================================
+function toggleProfile() {
+  const arrow = document.getElementById('profile-arrow');
+  const panel = document.getElementById('profile-panel');
+  const isOpen = panel.style.display === 'block';
+  panel.style.display = isOpen ? 'none' : 'block';
+  arrow.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(90deg)';
+}
+
+async function loadUserProfile() {
+  try {
+    const profile = await API.getUserProfile();
+    const section = document.getElementById('profile-section');
+    const content = document.getElementById('profile-content');
+
+    if (Object.keys(profile).length === 0) {
+      section.style.display = 'none';
+      return;
+    }
+
+    section.style.display = 'block';
+    const renderTags = (label, arr) => {
+      if (!arr || !arr.length) return '';
+      return `<div style="margin-bottom:10px;"><span style="color:var(--text-dim);">${label}:</span> ${arr.map(x => `<span class="tag active" style="margin:2px;cursor:default;">${Util.escape(String(x))}</span>`).join(' ')}</div>`;
+    };
+
+    content.innerHTML = `
+      ${profile.summary ? `<p style="margin-bottom:14px;color:var(--text-secondary);">${Util.escape(profile.summary)}</p>` : ''}
+      ${renderTags('喜欢的类型', profile.liked_genres)}
+      ${renderTags('喜欢的导演', profile.liked_directors)}
+      ${renderTags('喜欢的演员', profile.liked_actors)}
+      ${renderTags('偏好氛围', profile.moods)}
+      ${renderTags('不喜欢的类型', profile.disliked_genres)}
+      <div style="margin-top:12px;text-align:right;">
+        <button class="btn btn-secondary btn-sm" onclick="clearUserProfile()">清空画像</button>
+      </div>
+    `;
+  } catch(e) { console.error('loadUserProfile:', e); }
+}
+
+async function clearUserProfile() {
+  if (!confirm('确定清空 AI 学习的观影画像吗？')) return;
+  try {
+    await API.updateUserProfile({});
+    loadUserProfile();
+  } catch(e) { console.error('clearUserProfile:', e); }
+}
+
+// ============================================================
+// 其他
+// ============================================================
+async function updateWatchlistBadge() {
+  try {
+    if (window.updateNavBadge) await updateNavBadge();
+    const count = await WatchlistStore.count();
+    const desc = document.getElementById('wl-desc');
+    if (desc && count > 0) desc.textContent = `已收藏 ${count} 部电影`;
+  } catch(e) {}
+}
+</script>
+</body>
+</html>
